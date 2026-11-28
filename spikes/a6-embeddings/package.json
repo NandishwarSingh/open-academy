@@ -1,0 +1,8 @@
+{
+  "name": "spike-a6-embeddings",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "sqlite-vec": "0.1.7"
+  }
+}

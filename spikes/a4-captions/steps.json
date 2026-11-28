@@ -1,0 +1,36 @@
+{
+  "cloud": [
+    "NIST cloud computing reference architecture",
+    "cloud service models IaaS PaaS SaaS explained",
+    "types of virtualization and hypervisors type 1 type 2",
+    "virtual machine live migration explained",
+    "network virtualization and storage virtualization",
+    "multi-tenancy in cloud computing",
+    "cloud scaling strategies vertical horizontal autoscaling",
+    "load balancing algorithms explained",
+    "content delivery network how it works",
+    "MapReduce and HDFS explained",
+    "serverless computing and event driven architecture",
+    "infrastructure as code with Terraform tutorial",
+    "Docker and Kubernetes deployment tutorial",
+    "zero trust security model explained",
+    "edge computing and fog computing explained"
+  ],
+  "verilog": [
+    "Verilog modules ports and data types tutorial",
+    "Verilog wire vs reg explained",
+    "Verilog continuous assignment and operators",
+    "Verilog always block combinational logic",
+    "Verilog blocking vs non-blocking assignments",
+    "Verilog testbench tutorial",
+    "Verilog D flip flop and registers",
+    "Verilog counter design",
+    "Verilog finite state machine Moore Mealy",
+    "Verilog parameters and generate",
+    "Verilog clock divider FPGA",
+    "Verilog UART transmitter",
+    "Verilog debouncing push button FPGA",
+    "Vivado synthesis and implementation tutorial",
+    "Verilog seven segment display FPGA"
+  ]
+}

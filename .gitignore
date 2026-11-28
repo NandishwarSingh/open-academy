@@ -8,4 +8,7 @@ courses/
 .cache/
 coverage/
 spikes/*/work/
+spikes/*/work-*
+spikes/*/cache/
+spikes/*/report-*.json
 *.log

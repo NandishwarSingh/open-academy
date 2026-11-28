@@ -1,0 +1,10 @@
+{
+  "name": "spike-a7-course-cost",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "sqlite-vec": "0.1.7",
+    "zod": "4.6.7"
+  }
+}
