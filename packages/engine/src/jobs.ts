@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
+import type { UsageGate } from "./usage.ts";
 
 export type JobStatus = "queued" | "running" | "paused" | "done" | "failed" | "stopped";
 
@@ -37,7 +38,7 @@ export type JobEvent =
       error?: string;
     }
   | { type: "progress"; stage: string; message: string; done?: number; total?: number }
-  | { type: "status"; status: JobStatus; error?: string };
+  | { type: "status"; status: JobStatus; error?: string; resumeAt?: string; reason?: string };
 
 export interface StageContext {
   jobId: string;
@@ -61,6 +62,20 @@ export interface JobKind {
   kind: string;
   stages: Stage[];
 }
+
+/** Time, injectable so tests can move it. */
+export interface Clock {
+  now(): Date;
+  setTimeout(fn: () => void, ms: number): { cancel(): void };
+}
+export const realClock: Clock = {
+  now: () => new Date(),
+  setTimeout: (fn, ms) => {
+    const t = setTimeout(fn, ms);
+    t.unref?.();
+    return { cancel: () => clearTimeout(t) };
+  },
+};
 
 export class StoppedError extends Error {
   constructor() {
@@ -107,13 +122,16 @@ export class JobRunner {
   readonly #running = new Map<string, AbortController>();
   readonly #events = new EventEmitter();
   readonly #concurrency: number;
-  readonly #now: () => Date;
+  readonly #clock: Clock;
+  readonly #gate: UsageGate | undefined;
+  readonly #wakeups = new Map<string, { cancel(): void }>();
   #idle: Array<() => void> = [];
 
-  constructor(db: DatabaseSync, opts: { concurrency?: number; now?: () => Date } = {}) {
+  constructor(db: DatabaseSync, opts: { concurrency?: number; clock?: Clock; gate?: UsageGate } = {}) {
     this.#db = db;
     this.#concurrency = opts.concurrency ?? 2;
-    this.#now = opts.now ?? (() => new Date());
+    this.#clock = opts.clock ?? realClock;
+    this.#gate = opts.gate;
     this.#events.setMaxListeners(0);
   }
 
@@ -156,6 +174,8 @@ export class JobRunner {
       return true;
     }
     if (job.status === "queued" || job.status === "paused") {
+      this.#wakeups.get(id)?.cancel();
+      this.#wakeups.delete(id);
       this.#setStatus(id, "stopped");
       return true;
     }
@@ -166,6 +186,8 @@ export class JobRunner {
   resume(id: string): boolean {
     const job = this.get(id);
     if (!job || !["stopped", "failed", "paused"].includes(job.status)) return false;
+    this.#wakeups.get(id)?.cancel();
+    this.#wakeups.delete(id);
     this.#db
       .prepare("UPDATE jobs SET status = 'queued', error = NULL, resume_at = NULL, updated_at = ? WHERE id = ?")
       .run(this.#stamp(), id);
@@ -184,6 +206,14 @@ export class JobRunner {
     ).map((r) => r.id);
     for (const id of ids)
       this.#db.prepare("UPDATE jobs SET status = 'queued', updated_at = ? WHERE id = ?").run(this.#stamp(), id);
+    // Jobs paused for the usage limit wake at their reset, or now if it has passed.
+    const paused = this.#db
+      .prepare("SELECT id, resume_at FROM jobs WHERE status = 'paused' AND resume_at IS NOT NULL")
+      .all() as {
+      id: string;
+      resume_at: string;
+    }[];
+    for (const p of paused) this.#wakeAt(p.id, new Date(p.resume_at));
     this.#schedule();
     return ids;
   }
@@ -201,6 +231,19 @@ export class JobRunner {
     return () => this.#events.off(id, listener);
   }
 
+  /** Puts a paused job back on the queue at `at`. */
+  #wakeAt(id: string, at: Date) {
+    this.#wakeups.get(id)?.cancel();
+    const ms = Math.max(0, at.getTime() - this.#clock.now().getTime());
+    this.#wakeups.set(
+      id,
+      this.#clock.setTimeout(() => {
+        this.#wakeups.delete(id);
+        this.resume(id);
+      }, ms),
+    );
+  }
+
   /** Resolves when nothing is running or queued. */
   idle(): Promise<void> {
     if (!this.#running.size && !this.#nextQueued()) return Promise.resolve();
@@ -208,7 +251,7 @@ export class JobRunner {
   }
 
   #stamp() {
-    return this.#now().toISOString();
+    return this.#clock.now().toISOString();
   }
 
   #emit(id: string, e: JobEvent) {
@@ -290,6 +333,17 @@ export class JobRunner {
       }
       if (signal.aborted) {
         this.#setStatus(id, "stopped");
+        return;
+      }
+      // Between stages: if the usage window is nearly used up, wait for its reset.
+      const pause = this.#gate?.check(this.#clock.now());
+      if (pause) {
+        const resumeAt = pause.until.toISOString();
+        this.#db
+          .prepare("UPDATE jobs SET status = 'paused', resume_at = ?, updated_at = ? WHERE id = ?")
+          .run(resumeAt, this.#stamp(), id);
+        this.#emit(id, { type: "status", status: "paused", resumeAt, reason: pause.reason });
+        this.#wakeAt(id, pause.until);
         return;
       }
       const attempt = (lastAttempt.get(id, stage.name) as { n: number }).n + 1;
