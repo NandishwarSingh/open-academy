@@ -1,6 +1,6 @@
 # open-academy: plan
 
-open-academy turns what you want to learn (typed, a syllabus PDF, or both) into a full course. A local agent built on the Claude Agent SDK draws a prerequisite graph you reshape by drag and drop. It finds the right minutes of the right YouTube videos by reading their transcripts, writes practice that schedules itself with FSRS, builds mock exams, and makes its own narrated lesson when no video is good enough. v1 is finished when I've studied one university subject and a Verilog course through it and the success numbers in Phase J hold.
+open-academy turns what you want to learn (typed, a syllabus PDF, or both) into a full course. A local agent built on the Claude Agent SDK draws a prerequisite graph you reshape by drag and drop. It finds the right YouTube video for each step by reading candidates' transcripts, writes practice that schedules itself with FSRS, builds mock exams, and makes its own narrated lesson when no video is good enough. v1 is finished when I've studied one university subject and a Verilog course through it and the success numbers in Phase J hold.
 Written 2026-11-28. Time is in focused days of a full-time sprint.
 
 Rules for this file:
@@ -34,6 +34,7 @@ Rules for this file:
 - 2026-11-29: The engine uses @anthropic-ai/claude-agent-sdk 0.3.332, newer than the two-week rule I use for other packages, because every spike measured its behaviour on that version and it matches my installed Claude Code 2.1.332.
 - 2026-11-29: A9 go. Requests from this Mac to YouTube stay at 40 an hour, one at a time with jittered gaps; at that pace 2 hours brought no 429 or bot check. A course's picked clips (about 35) then take under an hour, run as a background job.
 - 2026-11-29: Re-sequenced so the app is usable first and features are added on top (my call). Phases B and E to J are replaced by K (usable v0.1: make a course, see it as a list, a clip per step, practice and the player), L (a week of real use, then FSRS reviews, mastery and short-answer grading), M (the drag-and-drop editor and the full usability rounds), N (whisper accuracy, hybrid retrieval and the blind test), O (exam mode), P (the pre-test and generated lessons) and Q (release). Steps keep their ids and issues. B1, B2 and B6 come first in K because they shape the first screens. B4's separate prototype is dropped: the real app is tested instead. F4 moves to N, since v0.1 can use the embedding search D5 already has.
+- 2026-11-29: No clips (my call): each step gets the right whole video, judged by reading candidates' transcripts for coverage and depth, which was the original idea. Cutting a start and end out of a video saved scrubbing only in long lectures, and cost fragile cut points and more moving parts. F4 (finding the right minutes) is dropped, F5 picks whole videos, the player plays the video, and questions still point to the second in the video that teaches their answer. The schema's clips become one picked video per step in F5.
 - 2026-11-28: API keys already on the machine may be used (OpenRouter for embeddings, ElevenLabs for narration). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
@@ -45,10 +46,10 @@ The order since 2026-11-29: the app becomes usable first (K), I start studying w
 | A | Spikes: prove the risky parts | 3 days | now | Every spike has a measured result and a go or no-go under Decisions; each no-go has a replacement step |
 | C | Foundation | 2 days | A | CI green; course store, migrations and job runner tests pass; the server refuses requests from any origin but its own |
 | D | Engine: intake, concept graph, agents | 3 days | C | Both test-case graphs (one university subject, Verilog) pass validation, and I rate both 4 of 5 or better |
-| K | Usable v0.1: make a course, watch the right clip, practise | 8.5 days | C (D's checks finish alongside) | In the app I turn my Cloud Computing PDF and the Verilog goal into courses and study 5 steps of each end to end (the clip starts at the right second, answers save, steps get marked done); I start a course and study a step unaided, each in under 60 s; the browser check shows 0 console errors at 390 and 1280 px |
+| K | Usable v0.1: make a course, watch the right video, practise | 8 days | C (D's checks finish alongside) | In the app I turn my Cloud Computing PDF and the Verilog goal into courses and study 5 steps of each end to end (each step plays the video picked for it, answers save, steps get marked done); I start a course and study a step unaided, each in under 60 s; the browser check shows 0 console errors at 390 and 1280 px |
 | L | Make it stick: a week of real use, reviews and mastery | 2.5 days | K | A week of real study is logged as issues; FSRS and mastery tests pass with a mocked clock; tonight's view lists exactly the due cards |
 | M | Make it mine: the roadmap editor and the UI, tested | 3.25 days | L | I do all 5 usability tasks unaided, none over 60 s, and rate every screen 4 of 5 or better for "obvious what to do next"; the editor's browser tests pass |
-| N | Better videos | 2 days | K | In a blind test on 10 Verilog steps I prefer our clip over YouTube's first result on 7 or more; the right segment is in the top 3 for 16 of 20 labelled pairs |
+| N | Better videos | 1 day | K | In a blind test on 10 Verilog steps I prefer our video over YouTube's first result on 7 or more |
 | O | Exam mode | 2.5 days | L | A mock paper in the university's pattern is generated and graded; I rate its realism 4 of 5 or better |
 | P | Extras: pre-test and generated lessons | 4 days | N | For 3 steps with no good video, I rate the generated lesson 4 of 5 or better; the pre-test marks known steps skipped, undoably |
 | Q | Release | 1 day | M, N | 70% or more of steps finished across both courses, the blind video test still holds, and v0.1.0 is tagged with a README showing real screenshots |
@@ -123,7 +124,7 @@ Exit: CI green with every C test passing.
 
 Exit: both graphs pass validation and I rate both 4 of 5 or better.
 
-## Phase K: Usable v0.1: make a course, watch the right clip, practise (8.5 days)
+## Phase K: Usable v0.1: make a course, watch the right video, practise (8 days)
 
 ### K.1 Before building
 
@@ -143,20 +144,20 @@ Exit: both graphs pass validation and I rate both 4 of 5 or better.
 | K3 | The roadmap as a list with simple edits: rename, change the outcome or minutes, reorder, add, delete, with undo | Browser test: each edit saves a version, undo brings back the one before, and an edit that would break a prerequisite is refused with the reason | 0.5 day | todo | ui | |
 | E5 | Approve the roadmap, which starts the video and practice jobs | Approving queues both jobs and the course page shows their progress | 0.5 day | todo | ui | |
 
-### K.3 The right clip for each step
+### K.3 The right video for each step
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | F1 | Shortlist by metadata: queries per step, duration, channel and spoken-language filters | Each step of the Verilog course gets 8 to 15 candidates, and duplicates and shorts are removed | 0.5 day | todo | video | |
-| F2 | Transcript cache, content-addressed with BLAKE3: candidates' transcripts through Apify (A11), then each picked clip from its human caption track or whisper on its audio, with this Mac's requests paced to A9's budget; the top 5 candidates per step | A full course fills its transcripts with no unrecovered 429 or bot check; a rerun makes no network calls for cached videos | 0.5 day | todo | video | |
-| F5 | Haiku scouts judge the top segments; clip picks with start and end, coverage note and depth score; stitching | Every step gets a clip pick or an explicit "no good video" flag, with the judged segments stored as evidence | 1 day | todo | video | |
+| F2 | Transcript cache, content-addressed with BLAKE3: candidates' transcripts through Apify (A11), then each picked video's transcript from its human caption track or whisper on its audio, with this Mac's requests paced to A9's budget; the top 5 candidates per step | A full course fills its transcripts with no unrecovered 429 or bot check; a rerun makes no network calls for cached videos | 0.5 day | todo | video | |
+| F5 | Haiku scouts read the candidates' transcripts and pick the right whole video per step, with a coverage note and depth score, preferring videos mostly about the step; the course schema's clips become one picked video per step | Every step gets a picked video or an explicit "no good video" flag, with the judged transcripts stored as evidence | 0.75 day | todo | video | |
 
 ### K.4 Study a step
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| G1 | Assessor agent: MCQs with a reason for each wrong option, numericals with tolerance, short answers with a rubric, each citing a clip timestamp | Every step gets at least 5 questions that pass the critic, and each one links to the second in the clip it came from | 1 day | todo | practice | |
-| G2 | The step player: clip from start to end (youtube-nocookie), notes, questions, mark done | Browser test: a step plays its clip from the right second, answers save, and marking done updates the graph | 1 day | todo | ui | |
+| G1 | Assessor agent: MCQs with a reason for each wrong option, numericals with tolerance, short answers with a rubric, each saying where in the step's video it's taught | Every step gets at least 5 questions that pass the critic, and each one links to the second in the step's video that teaches its answer | 1 day | todo | practice | |
+| G2 | The step player: the step's video (youtube-nocookie), notes, questions, mark done | Browser test: a step plays its video, answers save, and marking done updates the graph | 0.75 day | todo | ui | |
 
 Exit: K's gate holds; from here I study with it and the rest is added on top.
 
@@ -184,15 +185,15 @@ Exit: the L tests pass and the week of use is logged; what it showed can reorder
 
 Exit: B5's numbers hold in the last round.
 
-## Phase N: Better videos (2 days)
+## Phase N: Better videos (1 day)
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| F4 | Topic segmentation, OpenRouter embeddings, sqlite-vec plus BM25 hybrid retrieval | For 20 hand-labelled step and segment pairs, the right segment is in the top 3 for at least 16 | 1 day | todo | video | |
+| F4 | Topic segmentation, OpenRouter embeddings, sqlite-vec plus BM25 hybrid retrieval | For 20 hand-labelled step and segment pairs, the right segment is in the top 3 for at least 16 | 1 day | dropped 2026-11-29: no clips, so nothing needs the right minutes inside a video; scouts judge whole transcripts. The embedding search from D5 stays for the MCP tools | video | |
 | F3 | whisper.cpp small.en on each video's original-language audio track, with word timestamps, as a background GPU queue | A video without human captions gets a transcript with word timestamps; with audio download switched off in settings, no audio is ever downloaded (test) | 0.5 day | todo | video | |
-| F6 | Blind test: our clip against YouTube's first result on 10 Verilog steps | I prefer ours on 7 or more of 10 without knowing which is which | 0.5 day | todo | video | owner |
+| F6 | Blind test: our video against YouTube's first result on 10 Verilog steps | I prefer ours on 7 or more of 10 without knowing which is which | 0.5 day | todo | video | owner |
 
-Exit: F6 and F4 hold.
+Exit: F6 holds.
 
 ## Phase O: Exam mode (2.5 days)
 
@@ -210,7 +211,7 @@ Exit: I rate the mock paper's realism 4 of 5 or better.
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | G5 | A diagnostic pre-test that skips what I know, and Elo-style difficulty for questions and for me | After the pre-test, steps I clearly know are marked skipped and can be undone; question choice follows the ratings in a test | 0.5 day | todo | practice | |
-| I1 | Find the gaps: steps with no clip that passed | The course page lists gap steps with the reason each failed | 0.25 day | todo | lesson | |
+| I1 | Find the gaps: steps with no video that passed | The course page lists gap steps with the reason each failed | 0.25 day | todo | lesson | |
 | I2 | Lesson writer: a script and scene plan for a gap step, grounded in sources | Each script cites its sources and passes the critic's rubric | 0.75 day | todo | lesson | |
 | I3 | Narration through ElevenLabs, falling back to Kokoro | A 3-minute script becomes audio with word or sentence timings; with the cap or balance used up, the same script is narrated by Kokoro instead of failing | 0.5 day | todo | lesson | |
 | I6 | ElevenLabs for lessons across my two accounts: a monthly character cap for lessons, the live balance of each account checked before each lesson, keys read from the Keychain | Tests with a stubbed API: a lesson goes to the account with room, and to Kokoro when both are over the cap or out of characters; no key appears in logs, files or the repo; I pick the voice from 3 samples | 0.5 day | todo | lesson | owner |

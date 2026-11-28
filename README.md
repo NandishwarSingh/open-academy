@@ -1,6 +1,6 @@
 # open-academy
 
-Type what you want to learn, or drop in a syllabus, and get a full course: a prerequisite graph you reshape by drag and drop, the right minutes of the right YouTube videos picked by reading their transcripts, practice that schedules itself, mock exams, and a generated lesson wherever no video is good enough. Runs locally on your own Claude Code.
+Type what you want to learn, or drop in a syllabus, and get a full course: a prerequisite graph you reshape by drag and drop, the right YouTube video for each step, picked by reading candidates' transcripts, practice that schedules itself, mock exams, and a generated lesson wherever no video is good enough. Runs locally on your own Claude Code.
 
 Early days: there's no app to use yet. The build is planned step by step in [PLAN.md](PLAN.md), and each step is an issue. The spikes in `spikes/` are the experiments that settled the risky parts; their results are in the plan.
 
