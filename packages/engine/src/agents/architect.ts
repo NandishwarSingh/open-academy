@@ -1,4 +1,4 @@
-import { Course, courseIdFrom, graphProblems } from "@open-academy/schema";
+import { Course, courseIdFrom, graphProblems, type Source } from "@open-academy/schema";
 import { z } from "zod";
 import type { TopicList } from "../intake/topics.ts";
 import type { Ask, AskResult, ModelUsage } from "./ask.ts";
@@ -12,6 +12,7 @@ const ArchitectStep = z.object({
   prereqs: z.array(z.string()),
   minutes: z.number().int().min(10).max(120),
   searchQuery: z.string().min(3).max(120),
+  sources: z.array(z.string()).default([]),
 });
 const ArchitectGraph = z.object({ title: z.string().min(3).max(150), steps: z.array(ArchitectStep).min(8).max(60) });
 export type ArchitectGraph = z.infer<typeof ArchitectGraph>;
@@ -21,8 +22,18 @@ export type ArchitectGraph = z.infer<typeof ArchitectGraph>;
  * checks (duplicate ids, prerequisites that point nowhere, cycles), plus, in
  * syllabus mode, topics no step teaches and topic ids that don't exist.
  */
-export function graphCheck(graph: ArchitectGraph, list: TopicList): string[] {
+export function graphCheck(graph: ArchitectGraph, list: TopicList, sources: Source[] = []): string[] {
   const problems = graphProblems(graph.steps);
+  if (sources.length) {
+    const ids = new Set(sources.map((s) => s.id));
+    const cited = new Set(graph.steps.flatMap((s) => s.sources));
+    const unknown = [...cited].filter((r) => !ids.has(r));
+    if (unknown.length) problems.push(`these source ids aren't in the research: ${unknown.join(", ")}`);
+    const need = Math.min(5, sources.length);
+    const real = [...cited].filter((r) => ids.has(r)).length;
+    if (real < need)
+      problems.push(`the steps cite ${real} different sources; cite at least ${need}, on the steps each one supports`);
+  }
   const known = new Set(list.topics.map((t) => t.id));
   if (known.size) {
     const taught = new Set(graph.steps.flatMap((s) => s.topics));
@@ -67,7 +78,8 @@ Rules:
 - topics: the syllabus topic ids (like m2.t03) the step teaches. With a syllabus, every topic id listed must be taught by at least one step; group small related topics into one step, and use only ids from the list. With no syllabus, leave it empty.
 - prereqs: ids of steps whose content this step really builds on. Real dependencies only, not just "comes earlier". No cycles.
 - minutes: realistic study time for the step.
-- searchQuery: a YouTube search that would find a 5 to 20 minute explanation of exactly this step.`;
+- searchQuery: a YouTube search that would find a 5 to 20 minute explanation of exactly this step.
+- sources: when research sources are given, the ids (r1, r2, ...) of the sources that include this step or put it in this place. Most steps should cite at least one.`;
 
 export interface ArchitectResult {
   course: Course;
@@ -82,7 +94,15 @@ export interface ArchitectResult {
 export async function architect(
   list: TopicList,
   ask: Ask,
-  opts: { model?: string; maxRevisions?: number; notes?: string; signal?: AbortSignal } = {},
+  opts: {
+    model?: string;
+    maxRevisions?: number;
+    notes?: string;
+    sources?: Source[];
+    /** The course's id when it already exists, so a rebuild becomes its next version. */
+    courseId?: string;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<ArchitectResult> {
   const usage: ModelUsage[] = [];
   const rounds: { problems: string[] }[] = [];
@@ -106,17 +126,18 @@ export async function architect(
     usage.push(...r.usage);
     const current = r.value;
     graph = current;
-    const problems = graphCheck(current, list);
+    const problems = graphCheck(current, list, opts.sources);
     rounds.push({ problems });
     if (!problems.length) {
       const title = list.course?.title ?? current.title;
       const course = Course.parse({
         schemaVersion: 1,
-        id: courseIdFrom(list.course?.code ? `${title} ${list.course.code}` : title),
+        id: opts.courseId ?? courseIdFrom(list.course?.code ? `${title} ${list.course.code}` : title),
         title,
         ...(list.goal ? { goal: list.goal } : {}),
         source: list.source,
         steps: current.steps.map(({ topics, ...s }) => ({ ...s, syllabusTopics: topics })),
+        sources: opts.sources ?? [],
       });
       return { course, rounds, usage };
     }

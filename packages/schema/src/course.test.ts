@@ -57,3 +57,19 @@ test("a long chain has no false cycles", () => {
   );
   assert.deepEqual(graphProblems(steps), []);
 });
+
+test("sources: a step can only cite a source the course has", () => {
+  const withSources = (sources: CourseInput["sources"], cites: string[]): CourseInput => ({
+    ...course([{ ...step("s01"), sources: cites }]),
+    sources,
+  });
+  const r1 = {
+    id: "r1",
+    url: "https://example.edu/ece/verilog-syllabus",
+    title: "Digital design syllabus",
+    kind: "syllabus" as const,
+  };
+  assert.deepEqual(messages(withSources([r1], ["r1"])), []);
+  assert.deepEqual(messages(withSources([r1], ["r2"])), ["s01 cites r2, which isn't in the course's sources"]);
+  assert.ok(messages(withSources([{ ...r1, url: "javascript:alert(1)" }], [])).length > 0, "only http and https links");
+});

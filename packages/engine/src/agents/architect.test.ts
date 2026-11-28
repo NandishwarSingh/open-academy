@@ -44,6 +44,7 @@ function graph(n: number, topics: string[], edit: (steps: ArchitectGraph["steps"
     prereqs: i ? [`s${String(i).padStart(2, "0")}`] : [],
     minutes: 30,
     searchQuery: `part ${i + 1}`,
+    sources: [] as string[],
   }));
   edit(steps);
   return { title: "Digital Systems", steps };
@@ -102,6 +103,12 @@ test("still broken after the revisions: it fails and says why", async () => {
     architect(list, ask),
     /still has problems after 2 revisions: no step teaches these syllabus topics/,
   );
+});
+
+test("a rebuild keeps the course's id whatever title comes back", async () => {
+  const { ask } = scripted([{ ...graph(8, all), title: "A Different Title" }]);
+  const r = await architect(list, ask, { courseId: "digital-systems-xyz101" });
+  assert.equal(r.course.id, "digital-systems-xyz101");
 });
 
 test("with only a goal there are no topics to cover", async () => {

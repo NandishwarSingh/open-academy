@@ -18,6 +18,8 @@ export interface AskResult<T> {
   usage: ModelUsage[];
   ms: number;
   turns: number;
+  /** What the tools were asked and what they returned, for checking the answer against them. */
+  trace: { toolUses: { name: string; input: unknown }[]; toolResults: string[] };
 }
 
 export interface AskOptions<S extends z.ZodType> {
@@ -29,6 +31,8 @@ export interface AskOptions<S extends z.ZodType> {
   system?: string;
   signal?: AbortSignal;
   maxTurns?: number;
+  /** Built-in Claude Code tools the agent may use, such as WebSearch and WebFetch. None by default. */
+  tools?: string[];
 }
 
 export type Ask = <S extends z.ZodType>(opts: AskOptions<S>) => Promise<AskResult<z.infer<S>>>;
@@ -58,13 +62,15 @@ export function createAsk(
     const onAbort = () => abort.abort();
     opts.signal?.addEventListener("abort", onAbort, { once: true });
     let result: Record<string, unknown> | undefined;
+    const trace: AskResult<unknown>["trace"] = { toolUses: [], toolResults: [] };
     try {
       for await (const m of query({
         prompt: opts.prompt,
         options: {
           env: agentEnv(),
           model: opts.model,
-          tools: [],
+          tools: opts.tools ?? [],
+          ...(opts.tools?.length ? { allowedTools: opts.tools } : {}),
           maxTurns: opts.maxTurns ?? 4,
           settingSources: [],
           permissionMode: "dontAsk",
@@ -82,6 +88,24 @@ export function createAsk(
         if (m.type === "rate_limit_event")
           deps.gate?.observe((m as unknown as { rate_limit_info: RateLimitInfo }).rate_limit_info);
         if (m.type === "result") result = m as unknown as Record<string, unknown>;
+        if (m.type === "assistant" && !m.parent_tool_use_id) {
+          for (const b of m.message.content as { type: string; name?: string; input?: unknown }[]) {
+            if (b.type === "tool_use") trace.toolUses.push({ name: String(b.name), input: b.input });
+          }
+        }
+        if (m.type === "user" && Array.isArray(m.message.content)) {
+          for (const b of m.message.content as { type: string; content?: unknown }[]) {
+            if (b.type !== "tool_result") continue;
+            const c = b.content;
+            trace.toolResults.push(
+              typeof c === "string"
+                ? c
+                : Array.isArray(c)
+                  ? c.map((x: { type?: string; text?: string }) => (x.type === "text" ? (x.text ?? "") : "")).join("\n")
+                  : "",
+            );
+          }
+        }
       }
     } finally {
       opts.signal?.removeEventListener("abort", onAbort);
@@ -111,6 +135,6 @@ export function createAsk(
         issues,
       });
     }
-    return { value: parsed.data, usage, ms: Date.now() - t0, turns: Number(result.num_turns ?? 0) };
+    return { value: parsed.data, usage, ms: Date.now() - t0, turns: Number(result.num_turns ?? 0), trace };
   };
 }
