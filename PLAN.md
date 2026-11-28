@@ -17,7 +17,9 @@ Rules for this file:
 - 2026-11-28: Courses are versioned files plus SQLite for progress and caches. The server binds to 127.0.0.1, so v1 has no sign-in.
 - 2026-11-28: Fetching YouTube captions and audio with yt-dlp goes against YouTube's terms. It's for personal use, the audio download for whisper.cpp is off by default, and the README says so.
 - 2026-11-28: A1 showed the Agent SDK runs on my claude.ai login (apiKeySource none) and streams rate-limit status (five_hour or seven_day, resetsAt). Added C6 so jobs pause before the limit and resume at the reset instead of failing.
-- 2026-11-28: API keys already on the machine may be used (TTS for generated lessons). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
+- 2026-11-28: Embeddings go through OpenRouter (text-embedding-3-small at 768 dims) instead of a local model. Measured: 1.5 s for 3 sentences, $0.02 per million tokens, so about $0.01 per course; Moore vs Mealy similarity 0.70, Moore vs normalization 0.15.
+- 2026-11-28: Lesson narration uses ElevenLabs with a monthly character cap, since its 40,000 characters a month are shared with my Shorts; Kokoro narrates whenever the cap or the balance runs out.
+- 2026-11-28: API keys already on the machine may be used (OpenRouter for embeddings, ElevenLabs for narration). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
 
@@ -65,14 +67,14 @@ Rules for this file:
 |---|---|---|---|---|---|---|
 | A4 | Captions at course scale, paced and cached | 30 steps x 3 videos: at least 85 of 90 transcripts fetched in under 10 min, a rerun is 100% cache hits, and the number of HTTP 429s is logged | 0.5 day | todo | video | |
 | A5 | whisper.cpp on the Mac's GPU (Metal) with word timestamps, opt-in | A 30-minute lecture transcribed with the real-time factor measured on this Mac, and a 2-minute stretch compared with the captions by word error rate | 0.25 day | todo | video | |
-| A6 | Local embeddings into sqlite-vec from Node | 1,000 transcript segments embedded and indexed, embedding speed measured, top-5 query under 50 ms | 0.25 day | todo | video | |
+| A6 | Embeddings through OpenRouter (text-embedding-3-small, 768 dims) into sqlite-vec from Node | 1,000 transcript segments embedded and indexed, time and cost measured, top-5 query under 50 ms | 0.25 day | todo | video | |
 
 ### A.3 Budget and voice
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | A7 | Usage cost of one whole course on my plan | Tokens per stage recorded for one subject course built by a rough end-to-end script; either it fits in one 5-hour usage window, or the plan changes and the change is under Decisions | 0.25 day | todo | engine | |
-| A8 | Pick the narration voice for generated lessons | Key names found on the machine are listed (never values); 30 s of the same script from local Kokoro and from one key-based voice; I pick one, recorded under Decisions | 0.25 day | todo | lesson | owner |
+| A8 | Pick the narration voice for generated lessons | Key names found on the machine are listed (never values); 30 s of the same script from local Kokoro and from one key-based voice; I pick one, recorded under Decisions | 0.25 day | dropped 2026-11-28: decided without a spike. ElevenLabs is the voice (my pick) with Kokoro as the fallback; the ElevenLabs Starter plan has 49 of 40,000 characters left until 2026-12-10, so the voice work moved to I6 in Phase I | lesson | owner |
 
 Exit: every A step has its number or result in its status, and Decisions has a go or no-go line for each.
 
@@ -169,7 +171,8 @@ Exit: I rate the mock paper's realism 4 of 5 or better.
 |---|---|---|---|---|---|---|
 | I1 | Find the gaps: steps with no clip that passed | The course page lists gap steps with the reason each failed | 0.25 day | todo | lesson | |
 | I2 | Lesson writer: a script and scene plan for a gap step, grounded in sources | Each script cites its sources and passes the critic's rubric | 0.75 day | todo | lesson | |
-| I3 | Narration with the voice picked in A8 | A 3-minute script becomes audio with word or sentence timings, generated locally or through the chosen key | 0.5 day | todo | lesson | |
+| I3 | Narration through ElevenLabs, falling back to Kokoro | A 3-minute script becomes audio with word or sentence timings; with the cap or balance used up, the same script is narrated by Kokoro instead of failing | 0.5 day | todo | lesson | |
+| I6 | ElevenLabs for lessons: a monthly character cap for lessons, the live balance checked before each lesson, the key read from the Keychain | Tests with a stubbed API: a lesson over the cap or the balance goes to Kokoro; the key never appears in logs, files or the repo; I pick the voice from 3 samples | 0.5 day | todo | lesson | owner |
 | I4 | Render an animated explainer (HyperFrames) synced to the narration | A gap step gets an MP4 under 50 MB that plays in the step player, with captions | 1 day | todo | lesson | |
 | I5 | Judge 3 generated lessons | I rate each 4 of 5 or better, or what fails is written down and fixed | 0.5 day | todo | lesson | owner |
 
