@@ -41,7 +41,7 @@ Rules for this file:
 
 | Phase | State |
 |---|---|
-| A | A1 and A2 done, A3 doing, A8 dropped |
+| A | A1 to A3 done, A4 doing, A8 dropped |
 | B | Not started |
 | C | Not started |
 | D | Not started |
@@ -60,13 +60,13 @@ Rules for this file:
 |---|---|---|---|---|---|---|
 | A1 | Drive Claude Code from a local Node server through the Agent SDK, on my own login, streaming events to a page | A run started from a test page streams at least one event per tool call, writes a file, and works with no API key in the environment (falls back to `claude -p --output-format stream-json` if the SDK can't) | 0.5 day | done 2026-11-28: spikes/a1-agent, run from the page in headless Chrome (check-page.mjs). Init said apiKeySource "none" (claude.ai login, no key in env), model claude-haiku-5-5, Claude Code 2.1.332. Write and Read each streamed a tool event and a result, hello.md written, 3 turns in 4.1 s, 278 output tokens plus about 30-46k cached prompt tokens read per run. The stream also carries rate_limit_event (status, five_hour or seven_day, resetsAt) | engine | |
 | A2 | Call a Haiku subagent and an open-academy MCP tool from that run | The log shows the MCP tool called and a Haiku subagent returning schema-valid JSON, with the model ids recorded | 0.5 day | done 2026-11-28: spikes/a2-subagent-mcp. run.mjs: the main agent (claude-sonnet-5-5) called mcp__open-academy__search_videos, then sent 2 videos to the scout subagent; the scout ran on claude-haiku-5-5, called video_details, and both replies passed the zod schema (use at depth 4, skip at depth 2). 4 turns, 14.5 s, $0.028 Sonnet plus $0.0006 Haiku at list price. direct.mjs: the same scout run by our code as its own Haiku query with outputFormat json_schema, valid on 2 of 2, 11-13 s each. Gotchas: Agent calls run in the background unless CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1; tools: [] also removes Agent; claude.ai connectors load unless disableClaudeAiConnectors; zod 4 schemas need target draft-7 | engine | |
-| A3 | A journaled job that survives a crash | A 3-stage job killed with `kill -9` mid-stage resumes from the last finished stage with no stage run twice, in an automated test | 0.5 day | doing | engine | |
+| A3 | A journaled job that survives a crash | A 3-stage job killed with `kill -9` mid-stage resumes from the last finished stage with no stage run twice, in an automated test | 0.5 day | done 2026-11-28: spikes/a3-journal, `pnpm test`, 6 of 6 passing, 5 runs in a row. A worker process running a 3-stage job is killed with SIGKILL mid-outline, mid-videos, mid-practice and just after videos committed; each time a fresh process resumes, skips every stage finished before the kill, reruns only the interrupted attempt, and returns the same output, and the journal holds exactly one finished attempt per stage (a partial unique index makes a second one impossible). A thrown stage marks the job failed and a rerun retries only that stage. Built-in node:sqlite (SQLite 3.51.2), WAL, synchronous FULL, no dependencies. Rule it sets for the engine: a stage changes the world only through its returned output, or idempotently | engine | |
 
 ### A.2 Video pipeline
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| A4 | Captions at course scale, paced and cached | 30 steps x 3 videos: at least 85 of 90 transcripts fetched in under 10 min, a rerun is 100% cache hits, and the number of HTTP 429s is logged | 0.5 day | todo | video | |
+| A4 | Captions at course scale, paced and cached | 30 steps x 3 videos: at least 85 of 90 transcripts fetched in under 10 min, a rerun is 100% cache hits, and the number of HTTP 429s is logged | 0.5 day | doing | video | |
 | A5 | whisper.cpp on the Mac's GPU (Metal) with word timestamps, opt-in | A 30-minute lecture transcribed with the real-time factor measured on this Mac, and a 2-minute stretch compared with the captions by word error rate | 0.25 day | todo | video | |
 | A6 | Embeddings through OpenRouter (text-embedding-3-small, 768 dims) into sqlite-vec from Node | 1,000 transcript segments embedded and indexed, time and cost measured, top-5 query under 50 ms | 0.25 day | todo | video | |
 

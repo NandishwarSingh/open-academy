@@ -1,0 +1,8 @@
+{
+  "name": "spike-a3-journal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --no-warnings=ExperimentalWarning --test"
+  }
+}
