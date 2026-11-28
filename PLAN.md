@@ -30,6 +30,7 @@ Rules for this file:
 - 2026-11-29: All four of my free Apify accounts serve open-academy (my call), $20 a month, about 110 courses at $0.18 each. Two of them are also used by my other projects (outreacher and collegerank), so they share that credit.
 - 2026-11-29: Work goes shortest doable phase first (my call): A9 runs in the background while C starts, since nothing in C waits on YouTube. B runs once I've done the B1 walkthrough.
 - 2026-11-29: The stack for C: a pnpm workspace on Node 22, which runs TypeScript directly (type stripping), so the server and engine have no build step; TypeScript 7 for type checks, Biome for lint and format, node:test for tests. The web app joins in B6 or E1.
+- 2026-11-29: Phase C gate holds (CI green on cae1cfa, 57 tests; foreign origins refused). It was estimated at 2.25 days and took about an hour of focused agent time, so the C estimates were far too high for code without UI or model calls; the estimates for phases with agents, UI and my own checks stay as they are until D shows how those go.
 - 2026-11-28: API keys already on the machine may be used (OpenRouter for embeddings, ElevenLabs for narration). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
@@ -53,8 +54,8 @@ Rules for this file:
 |---|---|
 | A | A1 to A7, A10 and A11 done; A9 to do; A8 dropped |
 | B | Not started |
-| C | C1 doing |
-| D | Not started |
+| C | Done 2026-11-29, gate holds: CI green on cae1cfa, 57 tests |
+| D | D1 doing |
 | E | Not started |
 | F | Not started |
 | G | Not started |
@@ -109,12 +110,12 @@ Exit: B5's numbers hold in the last round.
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| C1 | Workspace layout (app, server, engine, mcp, schema), strict TypeScript, lint, tests, CI | CI runs lint, types and tests on every push, and a deliberately broken test makes it fail | 0.5 day | doing | infra | |
-| C2 | Course schema (zod) and a versioned course store with undo, redo and history | Tests: write, undo, redo, restore version N, and the schema rejects a graph with a cycle or a dangling prerequisite | 0.5 day | todo | data | |
-| C3 | SQLite with timestamped migrations: progress, FSRS cards, attempts, ratings, caches, jobs | Migrations apply on an empty database and roll back cleanly, in a test | 0.25 day | todo | data | |
-| C4 | The job runner: journal, SSE progress, stop and resume (A3 promoted to real code) | Tests: start, stream, stop and resume a job; a crash mid-stage resumes without repeating a finished stage | 0.5 day | todo | engine | |
-| C6 | Pause jobs before my usage limit and resume at the reset, from the SDK's rate_limit_event | Test with recorded events: an allowed_warning or rejected event pauses the job after the current stage, and it resumes on its own at resetsAt | 0.25 day | todo | engine | |
-| C5 | Local server safety: 127.0.0.1 only, origin check, keys loaded at runtime and never logged | Tests: a request with a foreign Origin is refused; a scan of logs and course files after a full run finds no key values | 0.25 day | todo | infra | |
+| C1 | Workspace layout (app, server, engine, mcp, schema), strict TypeScript, lint, tests, CI | CI runs lint, types and tests on every push, and a deliberately broken test makes it fail | 0.5 day | done 2026-11-29: pnpm workspace (apps/server on Hono, packages/schema on zod), TypeScript 7 strict with noUncheckedIndexedAccess and exactOptionalPropertyTypes, Biome recommended rules, node:test. CI run 46182021545 on 4d152f9 passed lint, types and tests; a branch with a broken assertion (run 46182072381) failed at Tests with "200 !== 201", and the branch is deleted | infra | |
+| C2 | Course schema (zod) and a versioned course store with undo, redo and history | Tests: write, undo, redo, restore version N, and the schema rejects a graph with a cycle or a dangling prerequisite | 0.5 day | done 2026-11-29: packages/schema (Course, Step, Clip in zod; graphProblems finds duplicate ids, dangling prerequisites and cycles, with the cycle's path) and packages/store (CourseStore: gzipped snapshot per version, versions.jsonl, head with a redo stack, atomic temp-and-rename writes). 17 tests: write, undo, redo, restore version N, a write after undo clears redo, an invalid course changes nothing, state survives a new store, 20 edits then 20 undos give the original, cycle and dangling prerequisite rejected. CI green on 67c55db | data | |
+| C3 | SQLite with timestamped migrations: progress, FSRS cards, attempts, ratings, caches, jobs | Migrations apply on an empty database and roll back cleanly, in a test | 0.25 day | done 2026-11-29: packages/db on node:sqlite, 3 migrations named <14-digit timestamp>_<name>.up.sql with a .down.sql each. 8 tests: up on an empty database creates all 8 tables and a second up does nothing; down returns it to only schema_migrations and up works again; one-at-a-time down runs in reverse order; a failing migration leaves the version before it; an applied migration edited on disk is refused by checksum; a missing down or a badly named file is refused; foreign keys are on. CI green on 8acdf1a | data | |
+| C4 | The job runner: journal, SSE progress, stop and resume (A3 promoted to real code) | Tests: start, stream, stop and resume a job; a crash mid-stage resumes without repeating a finished stage | 0.5 day | done 2026-11-29: packages/engine JobRunner on the C3 tables (queue with a concurrency limit, AbortSignal and progress callback per stage, recover() at startup) plus SSE, stop and resume routes in apps/server. 13 tests: start and stream (snapshot, stage and progress events, done) in the engine and over HTTP; stop over HTTP mid-stage ends the stream within 250 ms and resume streams outline:skip then the rest; a failed stage retries alone; the queue keeps its limit; a separate process killed with SIGKILL mid-outline, mid-videos, mid-practice and just after a commit is recovered by a new process with every stage finished exactly once. CI green on 1afbe6d | engine | |
+| C6 | Pause jobs before my usage limit and resume at the reset, from the SDK's rate_limit_event | Test with recorded events: an allowed_warning or rejected event pauses the job after the current stage, and it resumes on its own at resetsAt | 0.25 day | done 2026-11-29: UsageGate in packages/engine, wired into the server's JobRunner. 6 tests on the allowed_warning recorded in A2 (5-hour window at 92%) and rejected, allowed and 7-day events built on its shape: the warning and the rejection pause the job after the stage that saw them, with resume_at 2026-11-28T18:40:00Z; a minute before that it's still paused, at resetsAt it carries on without rerunning the finished stage; allowed and a 7-day warning don't pause; stopping cancels the wake-up; after a restart recover() wakes it at the reset. A fake clock drives it. CI green on d387556 | engine | |
+| C5 | Local server safety: 127.0.0.1 only, origin check, keys loaded at runtime and never logged | Tests: a request with a foreign Origin is refused; a scan of logs and course files after a full run finds no key values | 0.25 day | done 2026-11-29: apps/server guard plus packages/config. 13 tests: a foreign Origin is refused on GET and POST (another local port too), a foreign Host is refused (DNS rebinding), a cross-site Sec-Fetch-Site without Origin is refused, our own origins and curl get in, refused requests are logged without headers. The full-run test makes fake keys at run time, runs a job that logs them, puts them in progress, output, a course and an error, then scans every file written (gzip unpacked) and the API response: 0 hits, and with the runner's redaction removed it fails on open-academy.db-wal. Live check with my real key file: foreign origin 403, own origin 200, the log lists key names only, 0 key values in the data folder or stdout. Agents get an environment without the keys (agentEnv). CI green on cae1cfa | infra | |
 
 Exit: CI green with every C test passing.
 
@@ -122,7 +123,7 @@ Exit: CI green with every C test passing.
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| D1 | Intake: a typed goal and/or PDFs become a normalized topic list (module, topic id, hours) | The syllabus PDFs I use all parse into topic lists, and I confirm 3 of them match the PDF | 0.5 day | todo | engine | |
+| D1 | Intake: a typed goal and/or PDFs become a normalized topic list (module, topic id, hours) | The syllabus PDFs I use all parse into topic lists, and I confirm 3 of them match the PDF | 0.5 day | doing | engine | |
 | D2 | Architect agent: builds the concept graph (outcomes, prerequisites, minutes, syllabus topic ids) | For the subject and for Verilog the graph is acyclic, and in syllabus mode every syllabus topic maps to at least one step, checked in code | 0.75 day | todo | engine | |
 | D3 | Researcher agent: what the field treats as essential, for typed goals | The Verilog graph's structure cites at least 5 sources, stored with the course | 0.5 day | todo | engine | |
 | D4 | Critic agent with a rubric; the architect revises until it passes (3 rounds at most) | Rubric scores logged per round for both test cases, and I rate the final Verilog roadmap 4 of 5 or better | 0.5 day | todo | engine | |
