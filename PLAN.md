@@ -56,7 +56,7 @@ Rules for this file:
 | A | A1 to A7, A10 and A11 done; A9 to do; A8 dropped |
 | B | Not started |
 | C | Done 2026-11-29, gate holds: CI green on cae1cfa, 57 tests |
-| D | D1 doing |
+| D | D2 done; D1 waiting on my check of 3 lists; D3 doing |
 | E | Not started |
 | F | Not started |
 | G | Not started |
@@ -125,8 +125,8 @@ Exit: CI green with every C test passing.
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | D1 | Intake: a typed goal and/or PDFs become a normalized topic list (module, topic id, hours) | The syllabus PDFs I use all parse into topic lists, and I confirm 3 of them match the PDF | 0.5 day | partial 2026-11-29: all 13 PDFs in my MCA Syllabus folder parse; my check of 3 lists against their PDFs is still to do. packages/engine/src/intake reads the structure in code (module hours add up to each syllabus's total in all 13) and Haiku splits each module into topics copied word for word, checked in code: 60 of 61 studyable modules passed first time, 1 after a retry, none fell back to rules, and topics cover at least 98% of every module's text. 2 min and about $0.05 at list price for all 13. Lost "ti" ligatures in one PDF are repaired from the system dictionary (5 words). 13 tests with a fake model in CI. Lists in ~/.open-academy/intake | engine | owner |
-| D2 | Architect agent: builds the concept graph (outcomes, prerequisites, minutes, syllabus topic ids) | For the subject and for Verilog the graph is acyclic, and in syllabus mode every syllabus topic maps to at least one step, checked in code | 0.75 day | todo | engine | |
-| D3 | Researcher agent: what the field treats as essential, for typed goals | The Verilog graph's structure cites at least 5 sources, stored with the course | 0.5 day | todo | engine | |
+| D2 | Architect agent: builds the concept graph (outcomes, prerequisites, minutes, syllabus topic ids) | For the subject and for Verilog the graph is acyclic, and in syllabus mode every syllabus topic maps to at least one step, checked in code | 0.75 day | done 2026-11-29: packages/engine/src/agents/architect.ts on Sonnet; code checks the course schema (no cycles, no dangling prerequisites) and, with a syllabus, that every topic is taught and no unknown id is used, sending problems back for up to 2 revisions. Cloud Computing (PAMCA601, from D1's 60 topics): 33 steps, 22.7 h, 36 prerequisite links, 60 of 60 topics taught, passed first round, $0.055, 26 s. Verilog on my Mimas A7 (typed goal): 30 steps, 21.3 h, 45 links, from board setup and first testbench to a UART echo test and a capstone, passed first round, $0.045, 28 s. Both saved in the course store as version 1. 5 tests with a fake model: a cycle and missing topics are sent back and fixed, still broken after 2 revisions fails with the reason | engine | |
+| D3 | Researcher agent: what the field treats as essential, for typed goals | The Verilog graph's structure cites at least 5 sources, stored with the course | 0.5 day | doing | engine | |
 | D4 | Critic agent with a rubric; the architect revises until it passes (3 rounds at most) | Rubric scores logged per round for both test cases, and I rate the final Verilog roadmap 4 of 5 or better | 0.5 day | todo | engine | |
 | D5 | The open-academy MCP server: course read and write, search, transcripts, retrieval | A plain Claude Code session builds a small course from chat using only these tools | 0.75 day | todo | engine | |
 

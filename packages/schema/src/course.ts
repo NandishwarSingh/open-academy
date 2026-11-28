@@ -21,8 +21,8 @@ export const Step = z.object({
   /** One measurable sentence: what I can do after this step. */
   outcome: z.string().min(1).max(500),
   module: z.number().int().min(1).optional(),
-  /** Topic phrases copied from the syllabus, so coverage can be checked in code. */
-  syllabusTopics: z.array(z.string()).default([]),
+  /** Intake topic ids this step teaches ("m2.t03"), so syllabus coverage can be checked in code. */
+  syllabusTopics: z.array(z.string().regex(/^m\d+\.t\d{2,3}$/, "topic ids look like m2.t03")).default([]),
   prereqs: z.array(StepId).default([]),
   minutes: z.number().int().min(5).max(240),
   searchQuery: z.string().optional(),

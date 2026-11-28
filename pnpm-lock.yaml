@@ -60,6 +60,9 @@ importers:
       '@open-academy/schema':
         specifier: workspace:*
         version: link:../schema
+      '@open-academy/store':
+        specifier: workspace:*
+        version: link:../store
       zod:
         specifier: 4.6.7
         version: 4.6.7

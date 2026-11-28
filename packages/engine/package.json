@@ -14,6 +14,7 @@
     "@open-academy/config": "workspace:*",
     "@open-academy/db": "workspace:*",
     "@open-academy/schema": "workspace:*",
+    "@open-academy/store": "workspace:*",
     "zod": "4.6.7"
   }
 }
