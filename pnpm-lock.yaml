@@ -30,6 +30,8 @@ importers:
         specifier: 4.13.18
         version: 4.13.18
 
+  packages/db: {}
+
   packages/schema:
     dependencies:
       zod:
