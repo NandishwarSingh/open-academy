@@ -7,3 +7,5 @@ data/
 courses/
 .cache/
 coverage/
+spikes/*/work/
+*.log

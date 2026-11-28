@@ -16,6 +16,7 @@ Rules for this file:
 - 2026-11-28: The UI goes through its own design-thinking phase (journeys, jobs to be done, clickable prototypes, timed usability tasks) before the real screens are built.
 - 2026-11-28: Courses are versioned files plus SQLite for progress and caches. The server binds to 127.0.0.1, so v1 has no sign-in.
 - 2026-11-28: Fetching YouTube captions and audio with yt-dlp goes against YouTube's terms. It's for personal use, the audio download for whisper.cpp is off by default, and the README says so.
+- 2026-11-28: A1 showed the Agent SDK runs on my claude.ai login (apiKeySource none) and streams rate-limit status (five_hour or seven_day, resetsAt). Added C6 so jobs pause before the limit and resume at the reset instead of failing.
 - 2026-11-28: API keys already on the machine may be used (TTS for generated lessons). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
@@ -54,7 +55,7 @@ Rules for this file:
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| A1 | Drive Claude Code from a local Node server through the Agent SDK, on my own login, streaming events to a page | A run started from a test page streams at least one event per tool call, writes a file, and works with no API key in the environment (falls back to `claude -p --output-format stream-json` if the SDK can't) | 0.5 day | todo | engine | |
+| A1 | Drive Claude Code from a local Node server through the Agent SDK, on my own login, streaming events to a page | A run started from a test page streams at least one event per tool call, writes a file, and works with no API key in the environment (falls back to `claude -p --output-format stream-json` if the SDK can't) | 0.5 day | done 2026-11-28: spikes/a1-agent, run from the page in headless Chrome (check-page.mjs). Init said apiKeySource "none" (claude.ai login, no key in env), model claude-haiku-5-5, Claude Code 2.1.332. Write and Read each streamed a tool event and a result, hello.md written, 3 turns in 4.1 s, 278 output tokens plus about 30-46k cached prompt tokens read per run. The stream also carries rate_limit_event (status, five_hour or seven_day, resetsAt) | engine | |
 | A2 | Call a Haiku subagent and an open-academy MCP tool from that run | The log shows the MCP tool called and a Haiku subagent returning schema-valid JSON, with the model ids recorded | 0.5 day | todo | engine | |
 | A3 | A journaled job that survives a crash | A 3-stage job killed with `kill -9` mid-stage resumes from the last finished stage with no stage run twice, in an automated test | 0.5 day | todo | engine | |
 
@@ -96,6 +97,7 @@ Exit: B5's numbers hold in the last round.
 | C2 | Course schema (zod) and a versioned course store with undo, redo and history | Tests: write, undo, redo, restore version N, and the schema rejects a graph with a cycle or a dangling prerequisite | 0.5 day | todo | data | |
 | C3 | SQLite with timestamped migrations: progress, FSRS cards, attempts, ratings, caches, jobs | Migrations apply on an empty database and roll back cleanly, in a test | 0.25 day | todo | data | |
 | C4 | The job runner: journal, SSE progress, stop and resume (A3 promoted to real code) | Tests: start, stream, stop and resume a job; a crash mid-stage resumes without repeating a finished stage | 0.5 day | todo | engine | |
+| C6 | Pause jobs before my usage limit and resume at the reset, from the SDK's rate_limit_event | Test with recorded events: an allowed_warning or rejected event pauses the job after the current stage, and it resumes on its own at resetsAt | 0.25 day | todo | engine | |
 | C5 | Local server safety: 127.0.0.1 only, origin check, keys loaded at runtime and never logged | Tests: a request with a foreign Origin is refused; a scan of logs and course files after a full run finds no key values | 0.25 day | todo | infra | |
 
 Exit: CI green with every C test passing.
