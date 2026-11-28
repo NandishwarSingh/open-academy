@@ -1,0 +1,21 @@
+{
+  "name": "@open-academy/mcp",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/tools.ts"
+  },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning src/server.ts",
+    "typecheck": "tsc -p .",
+    "test": "node --no-warnings=ExperimentalWarning --test --test-timeout=30000 \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@open-academy/config": "workspace:*",
+    "@open-academy/engine": "workspace:*",
+    "@open-academy/schema": "workspace:*",
+    "@open-academy/store": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

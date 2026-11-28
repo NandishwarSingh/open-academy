@@ -15,6 +15,7 @@
     "@open-academy/db": "workspace:*",
     "@open-academy/schema": "workspace:*",
     "@open-academy/store": "workspace:*",
+    "sqlite-vec": "0.1.7",
     "zod": "4.6.7"
   }
 }
