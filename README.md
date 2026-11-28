@@ -2,4 +2,24 @@
 
 Type what you want to learn, or drop in a syllabus, and get a full course: a prerequisite graph you reshape by drag and drop, the right minutes of the right YouTube videos picked by reading their transcripts, practice that schedules itself, mock exams, and a generated lesson wherever no video is good enough. Runs locally on your own Claude Code.
 
-Early days: nothing runs yet. The build is planned step by step in [PLAN.md](PLAN.md), and each step is an issue.
+Early days: there's no app to use yet. The build is planned step by step in [PLAN.md](PLAN.md), and each step is an issue. The spikes in `spikes/` are the experiments that settled the risky parts; their results are in the plan.
+
+## Layout
+
+```
+apps/server       local HTTP API (Hono), binds to 127.0.0.1 only
+packages/schema   course, step and id types (zod), shared by everything
+spikes/           one-off experiments, each its own package
+```
+
+The engine, the MCP server and the web app join as their steps start.
+
+## Working on it
+
+Needs Node 22.18 or newer (it runs the TypeScript directly) and pnpm 10.
+
+```sh
+pnpm install
+pnpm check        # lint, types and tests, the same as CI
+pnpm --filter @open-academy/server start
+```
