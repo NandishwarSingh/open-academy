@@ -7,6 +7,6 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "node --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\""
+    "test": "node --no-warnings=ExperimentalWarning --test --test-timeout=30000 \"src/**/*.test.ts\""
   }
 }

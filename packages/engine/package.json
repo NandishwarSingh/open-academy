@@ -1,0 +1,15 @@
+{
+  "name": "@open-academy/engine",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --no-warnings=ExperimentalWarning --test --test-timeout=30000 \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@open-academy/db": "workspace:*"
+  }
+}

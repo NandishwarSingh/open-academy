@@ -23,6 +23,12 @@ importers:
       '@hono/node-server':
         specifier: 2.1.8
         version: 2.1.8(hono@4.13.18)
+      '@open-academy/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@open-academy/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@open-academy/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -31,6 +37,12 @@ importers:
         version: 4.13.18
 
   packages/db: {}
+
+  packages/engine:
+    dependencies:
+      '@open-academy/db':
+        specifier: workspace:*
+        version: link:../db
 
   packages/schema:
     dependencies:

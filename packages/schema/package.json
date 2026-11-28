@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "node --test --test-timeout=30000 \"src/**/*.test.ts\""
   },
   "dependencies": {
     "zod": "4.6.7"

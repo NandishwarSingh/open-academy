@@ -10,11 +10,12 @@ Early days: there's no app to use yet. The build is planned step by step in [PLA
 apps/server       local HTTP API (Hono), binds to 127.0.0.1 only
 packages/schema   course, step and id types (zod), shared by everything
 packages/store    courses as versioned files: every change kept, undo, redo, restore
+packages/engine   the job runner: a journal in SQLite, live progress, stop and resume, crash recovery
 packages/db       SQLite (built into Node) for progress, reviews, attempts, ratings, caches and jobs, with timestamped migrations
 spikes/           one-off experiments, each its own package
 ```
 
-The engine, the MCP server and the web app join as their steps start.
+The agents, the MCP server and the web app join as their steps start.
 
 ## Working on it
 
