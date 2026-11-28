@@ -136,10 +136,10 @@ function openIndex() {
 }
 const tdir = join(here, "../a4-captions/cache/transcripts");
 const titleOf = (id) => { try { return JSON.parse(readFileSync(join(tdir, `${id}.json`), "utf8")).title; } catch { return id; } };
-// OPENROUTER_API_KEY from the environment, else my local env file; never printed.
+// OPENROUTER_API_KEY from the environment, else ~/.config/open-academy/env; never printed.
 const orKey = (() => {
   if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
-  const file = join(homedir(), ".config/openrouter/new.env");
+  const file = join(homedir(), ".config/open-academy/env");
   const line = existsSync(file) && readFileSync(file, "utf8").split("\n").find((l) => l.startsWith("OPENROUTER_API_KEY="));
   if (!line) throw new Error("set OPENROUTER_API_KEY");
   return line.slice("OPENROUTER_API_KEY=".length).trim().replace(/^["']|["']$/g, "");

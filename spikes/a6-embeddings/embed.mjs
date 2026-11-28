@@ -1,9 +1,9 @@
-// Spike A6: transcript segments embedded through OpenRouter
-// (openai/text-embedding-3-small at 768 dims) into sqlite-vec, then timed
-// top-5 queries.
-//   node embed.mjs [--limit 1000]
-// Reads the transcripts A4 cached. The key comes from OPENROUTER_API_KEY or
-// ~/.config/openrouter/new.env at runtime and is never printed or stored.
+// Spike A6: transcript segments embedded through OpenRouter into sqlite-vec,
+// then timed top-5 queries.
+//   node embed.mjs [--limit 1000] [--model openai/text-embedding-3-small] [--dims 768]
+// --dims 0 keeps the model's own size. Reads the transcripts A4 cached. The key
+// comes from OPENROUTER_API_KEY or ~/.config/open-academy/env at runtime and is
+// never printed or stored.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -14,17 +14,21 @@ import { parseArgs } from "node:util";
 import * as vec from "sqlite-vec";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { values: args } = parseArgs({ options: { limit: { type: "string", default: "1000" } } });
+const { values: args } = parseArgs({ options: {
+  limit: { type: "string", default: "1000" },
+  model: { type: "string", default: "openai/text-embedding-3-small" },
+  dims: { type: "string", default: "768" },
+} });
 const LIMIT = Number(args.limit);
-const MODEL = "openai/text-embedding-3-small";
-const DIMS = 768;
+const MODEL = args.model;
+let DIMS = Number(args.dims); // 0 = the model's own size, read from the first vector
 const WINDOW_S = 45;
 
 function apiKey() {
   if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
-  const file = join(homedir(), ".config/openrouter/new.env");
-  const line = readFileSync(file, "utf8").split("\n").find((l) => l.startsWith("OPENROUTER_API_KEY="));
-  if (!line) throw new Error("no OPENROUTER_API_KEY in the environment or ~/.config/openrouter/new.env");
+  const file = join(homedir(), ".config/open-academy/env");
+  const line = existsSync(file) && readFileSync(file, "utf8").split("\n").find((l) => l.startsWith("OPENROUTER_API_KEY="));
+  if (!line) throw new Error("set OPENROUTER_API_KEY, or put it in ~/.config/open-academy/env");
   return line.slice("OPENROUTER_API_KEY=".length).trim().replace(/^["']|["']$/g, "");
 }
 const KEY = apiKey();
@@ -53,7 +57,7 @@ for (let i = 0; segs.length < LIMIT && byVideo.some((v) => i < v.length); i++) f
 console.log(`${transcripts.length} transcripts, ${all.length} windows of ~${WINDOW_S} s, embedding ${segs.length}`);
 
 // Embedding cache, keyed by model, dims and text, so a rerun costs nothing.
-const cacheFile = join(here, "work-embed-cache.json");
+const cacheFile = join(here, `work-embed-cache-${MODEL.replace(/\W+/g, "_")}.json`);
 const cache = existsSync(cacheFile) ? JSON.parse(readFileSync(cacheFile, "utf8")) : {};
 const ck = (text) => createHash("sha256").update(`${MODEL}|${DIMS}|${text}`).digest("hex");
 
@@ -63,7 +67,7 @@ async function embed(texts) {
   const res = await fetch("https://openrouter.ai/api/v1/embeddings", {
     method: "POST",
     headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, input: texts, dimensions: DIMS }),
+    body: JSON.stringify({ model: MODEL, input: texts, ...(DIMS ? { dimensions: DIMS } : {}) }),
   });
   if (!res.ok) throw new Error(`embeddings HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const j = await res.json();
@@ -84,9 +88,10 @@ for (let b = 0; b < todo.length; b += 100) {
   idx.forEach((i, k) => { vectors[i] = embs[k]; cache[ck(segs[i].text)] = embs[k]; });
 }
 const embedWallMs = Date.now() - embedStart;
+DIMS ||= vectors[0].length;
 writeFileSync(cacheFile, JSON.stringify(cache));
 
-const dbFile = join(here, "work-index.db");
+const dbFile = join(here, MODEL === "openai/text-embedding-3-small" ? "work-index.db" : `work-index-${MODEL.replace(/\W+/g, "_")}.db`);
 rmSync(dbFile, { force: true });
 const db = new DatabaseSync(dbFile, { allowExtension: true });
 vec.load(db);
@@ -144,8 +149,18 @@ function synthetic(n) {
 }
 const scaling = [1000, 10000, 50000].map(synthetic);
 
+// Which video each query should find; the last query is a control with no answer in the corpus.
+const expected = ["XI0K-HAxbO0", "gVdrFsnOo_s", "gVdrFsnOo_s", "K6OiQ7woPw4", null];
+const top1 = queries.map((q, i) => knn.all(new Float32Array(qEmb[i]))[0]);
+const quality = {
+  top1Right: top1.slice(0, 4).filter((r, i) => r.video === expected[i]).length + " of 4",
+  weakestRelevant: +Math.min(...top1.slice(0, 4).map((r) => 1 - r.distance)).toFixed(3),
+  control: +(1 - top1[4].distance).toFixed(3),
+};
+quality.margin = +(quality.weakestRelevant - quality.control).toFixed(3);
+
 const report = {
-  at: new Date().toISOString(), model: MODEL, dims: DIMS, segments: segs.length, videos: new Set(segs.map((s) => s.video)).size,
+  at: new Date().toISOString(), model: MODEL, dims: DIMS, quality, segments: segs.length, videos: new Set(segs.map((s) => s.video)).size,
   embed: { ...usage, wallMs: embedWallMs, costUSDAt002PerM: +(usage.tokens * 0.02 / 1e6).toFixed(5) },
   indexMs, dbBytes: readFileSync(dbFile).length,
   queries: results,
