@@ -25,6 +25,8 @@ export interface ModuleSplit {
 export interface TopicList {
   source: "goal" | "syllabus" | "both";
   goal: string | null;
+  /** Facts I've checked about my own setup; they win over any source. */
+  setup?: string | null;
   course:
     | (Pick<Syllabus, "code" | "title" | "credits" | "totalHours" | "objectives" | "outcomes"> & {
         modules: { n: number; title: string; hours: number; studyable: boolean }[];

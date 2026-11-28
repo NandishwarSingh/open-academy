@@ -119,3 +119,17 @@ test("with only a goal there are no topics to cover", async () => {
   assert.equal(r.course.goal, "Verilog on my FPGA board");
   assert.equal(r.course.id, "digital-systems");
 });
+
+test("steps citing sources a course doesn't have are sent back, not crashed on", async () => {
+  const withUrls = graph(8, all, (st) => {
+    (st[3] as { sources: string[] }).sources = ["https://csrc.nist.gov/pubs/sp/500/292/final"];
+  });
+  const { ask, prompts } = scripted([withUrls, graph(8, all)]);
+  const r = await architect(list, ask);
+  assert.equal(prompts.length, 2);
+  assert.match(
+    prompts[1] ?? "",
+    /no research sources, so leave every step's sources empty \(found: https:\/\/csrc\.nist\.gov/,
+  );
+  assert.equal(r.rounds.length, 2);
+});

@@ -24,11 +24,17 @@ export type ArchitectGraph = z.infer<typeof ArchitectGraph>;
  */
 export function graphCheck(graph: ArchitectGraph, list: TopicList, sources: Source[] = []): string[] {
   const problems = graphProblems(graph.steps);
+  const ids = new Set(sources.map((s) => s.id));
+  const cited = new Set(graph.steps.flatMap((s) => s.sources));
+  const unknown = [...cited].filter((r) => !ids.has(r));
+  if (unknown.length) {
+    problems.push(
+      sources.length
+        ? `these source ids aren't in the research: ${unknown.join(", ")}`
+        : `this course has no research sources, so leave every step's sources empty (found: ${unknown.slice(0, 5).join(", ")})`,
+    );
+  }
   if (sources.length) {
-    const ids = new Set(sources.map((s) => s.id));
-    const cited = new Set(graph.steps.flatMap((s) => s.sources));
-    const unknown = [...cited].filter((r) => !ids.has(r));
-    if (unknown.length) problems.push(`these source ids aren't in the research: ${unknown.join(", ")}`);
     const need = Math.min(5, sources.length);
     const real = [...cited].filter((r) => ids.has(r)).length;
     if (real < need)
@@ -48,6 +54,10 @@ export function graphCheck(graph: ArchitectGraph, list: TopicList, sources: Sour
 function brief(list: TopicList): string {
   const parts: string[] = [];
   if (list.goal) parts.push(`WHAT I WANT TO LEARN: ${list.goal}`);
+  if (list.setup)
+    parts.push(
+      `MY SETUP (I've checked these on my own machine and board; they override anything a source says):\n${list.setup}`,
+    );
   const c = list.course;
   if (c) {
     parts.push(
@@ -81,6 +91,24 @@ Rules:
 - searchQuery: a YouTube search that would find a 5 to 20 minute explanation of exactly this step.
 - sources: when research sources are given, the ids (r1, r2, ...) of the sources that include this step or put it in this place. Most steps should cite at least one.`;
 
+/** A stored course as the architect's own format, for revising it. */
+export function toGraph(course: Course): ArchitectGraph {
+  return {
+    title: course.title,
+    steps: course.steps.map((s) => ({
+      id: s.id,
+      title: s.title,
+      outcome: s.outcome,
+      ...(s.module ? { module: s.module } : {}),
+      topics: s.syllabusTopics,
+      prereqs: s.prereqs,
+      minutes: s.minutes,
+      searchQuery: s.searchQuery ?? s.title,
+      sources: s.sources,
+    })),
+  };
+}
+
 export interface ArchitectResult {
   course: Course;
   rounds: { problems: string[] }[];
@@ -101,23 +129,30 @@ export async function architect(
     sources?: Source[];
     /** The course's id when it already exists, so a rebuild becomes its next version. */
     courseId?: string;
+    /** Revise this course instead of starting from nothing... */
+    previous?: Course;
+    /** ...to fix these reviewer issues. */
+    critique?: string[];
     signal?: AbortSignal;
   } = {},
 ): Promise<ArchitectResult> {
   const usage: ModelUsage[] = [];
   const rounds: { problems: string[] }[] = [];
-  let graph: ArchitectGraph | null = null;
+  let graph: ArchitectGraph | null = opts.previous ? toGraph(opts.previous) : null;
+  // A revision keeps the sources the course was built from.
+  const sources = opts.sources ?? opts.previous?.sources ?? [];
+  const notes = opts.notes ? `\n\nRESEARCH NOTES:\n${opts.notes}` : "";
+  let feedback = opts.critique?.length
+    ? `A strict reviewer found these issues:\n${opts.critique.map((i) => `- ${i}`).join("\n")}\nFix them, keep what works, and return the whole graph again. Keep the number of steps within 20% of the last graph unless an issue asks for a split.`
+    : "Improve it and return the whole graph again.";
   const maxRevisions = opts.maxRevisions ?? 2;
   for (let round = 0; round <= maxRevisions; round++) {
     const prompt: string =
       graph === null
-        ? `${RULES}\n\n${brief(list)}${opts.notes ? `\n\nRESEARCH NOTES:\n${opts.notes}` : ""}`
-        : `${RULES}\n\n${brief(list)}\n\nYOUR LAST GRAPH:\n${JSON.stringify(graph)}\n\nIt has these problems, checked by code:\n${rounds
-            .at(-1)
-            ?.problems.map((p) => `- ${p}`)
-            .join("\n")}\nFix them and return the whole graph again.`;
+        ? `${RULES}\n\n${brief(list)}${notes}`
+        : `${RULES}\n\n${brief(list)}${notes}\n\nYOUR LAST GRAPH:\n${JSON.stringify(graph)}\n\n${feedback}`;
     const r: AskResult<ArchitectGraph> = await ask({
-      purpose: round ? "architect.revise" : "architect",
+      purpose: round || opts.previous ? "architect.revise" : "architect",
       model: opts.model ?? "sonnet",
       schema: ArchitectGraph,
       prompt,
@@ -126,20 +161,28 @@ export async function architect(
     usage.push(...r.usage);
     const current = r.value;
     graph = current;
-    const problems = graphCheck(current, list, opts.sources);
+    const problems = graphCheck(current, list, sources);
     rounds.push({ problems });
+    feedback = `It has these problems, checked by code:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix them and return the whole graph again.`;
     if (!problems.length) {
       const title = list.course?.title ?? current.title;
-      const course = Course.parse({
+      // The schema is the last word; anything it still refuses goes back to the architect like any other problem.
+      const parsed = Course.safeParse({
         schemaVersion: 1,
-        id: opts.courseId ?? courseIdFrom(list.course?.code ? `${title} ${list.course.code}` : title),
+        id:
+          opts.courseId ??
+          opts.previous?.id ??
+          courseIdFrom(list.course?.code ? `${title} ${list.course.code}` : title),
         title,
         ...(list.goal ? { goal: list.goal } : {}),
+        ...(list.setup ? { setup: list.setup } : {}),
         source: list.source,
         steps: current.steps.map(({ topics, ...s }) => ({ ...s, syllabusTopics: topics })),
-        sources: opts.sources ?? [],
+        sources,
       });
-      return { course, rounds, usage };
+      if (parsed.success) return { course: parsed.data, rounds, usage };
+      problems.push(...parsed.error.issues.map((i) => i.message));
+      feedback = `It has these problems, checked by code:\n${problems.map((p) => `- ${p}`).join("\n")}\nFix them and return the whole graph again.`;
     }
   }
   throw new Error(

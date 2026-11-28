@@ -21,6 +21,7 @@ const { values } = parseArgs({
     store: { type: "string", default: join(homedir(), ".open-academy", "courses") },
     research: { type: "boolean", default: false },
     course: { type: "string" },
+    setup: { type: "string" },
   },
 });
 let list: TopicList;
@@ -33,6 +34,7 @@ if (values.topics) {
   throw new Error("give --topics, --goal, or both");
 }
 
+if (values.setup) list.setup = values.setup;
 const t0 = Date.now();
 const ask = createAsk({ gate: new UsageGate() });
 let found: ResearchResult | null = null;

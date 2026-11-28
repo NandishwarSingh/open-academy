@@ -66,6 +66,7 @@ const brief = (
 ${goal}
 
 Use WebSearch and WebFetch. Find at least 6 good sources, mixing these kinds: university course pages or syllabi, textbooks (their tables of contents), well-known online courses, and the official documentation for any tool or board named above. Open the most useful ones.
+For a development board, look for its user guide and its pin constraints file (for an FPGA, the XDC or UCF), and put the facts a beginner needs in that source's note: the clock pin and frequency, the LED and button pins, and how the UART reaches the PC.
 
 Then return:
 - sources: each with its url exactly as you found it, its title, its kind, and a note on what it treats as essential and in what order. List only pages you opened or saw in search results.

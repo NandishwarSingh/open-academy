@@ -93,6 +93,8 @@ export const Course = z
     goal: z.string().optional(),
     /** Where the topics came from. */
     source: z.enum(["goal", "syllabus", "both"]),
+    /** Facts I've checked about my own machine and board. They win over any source. */
+    setup: z.string().max(3000).optional(),
     steps: z.array(Step).min(1).max(200),
     sources: z.array(Source).default([]),
   })
