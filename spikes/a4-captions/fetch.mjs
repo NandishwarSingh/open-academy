@@ -1,5 +1,9 @@
 // Spike A4: English captions for a whole course, paced and cached.
 //   node fetch.mjs [--concurrency 1] [--gap 3000] [--per-step 3]
+//   node fetch.mjs --source apify [--actor scrape-creators|supreme_coder]
+//     transcripts through an Apify actor, so no caption request leaves this Mac.
+//     scrape-creators (default) was the reliable one; supreme_coder knows human
+//     from generated tracks but its proxies were failing with 502s on 2026-11-29.
 // For every step: a YouTube search (cached), the first 3 results between 4 and
 // 60 minutes, the video's caption track list, then one English track (human
 // if there is one, else speech recognition) parsed into timed segments.
@@ -8,12 +12,13 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { values: args } = parseArgs({ options: { concurrency: { type: "string", default: "1" }, "per-step": { type: "string", default: "3" }, gap: { type: "string", default: "3000" } } });
+const { values: args } = parseArgs({ options: { concurrency: { type: "string", default: "1" }, "per-step": { type: "string", default: "3" }, gap: { type: "string", default: "3000" }, source: { type: "string", default: "youtube" }, actor: { type: "string", default: "scrape-creators" } } });
 const concurrency = Number(args.concurrency);
 // Pause between caption requests. Three at once got 429 within the first
 // minute on 2026-11-28 and the block lifted about 60 s later, so the gap
@@ -129,6 +134,61 @@ async function captions(video) {
   return { id: video.id, status: "gave-up" };
 }
 
+// ---- Apify -------------------------------------------------------------
+// APIFY_TOKEN from the environment or ~/.config/open-academy/env; never printed.
+function apifyToken() {
+  if (process.env.APIFY_TOKEN) return process.env.APIFY_TOKEN;
+  const file = join(homedir(), ".config/open-academy/env");
+  const line = existsSync(file) && readFileSync(file, "utf8").split("\n").find((l) => l.startsWith("APIFY_TOKEN="));
+  if (!line) throw new Error("set APIFY_TOKEN, or put it in ~/.config/open-academy/env");
+  return line.slice("APIFY_TOKEN=".length).trim();
+}
+const entities = (t) => t.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+
+// One actor run for every video still missing; each result is written to the cache like fetch.mjs's own.
+async function viaApify(videos) {
+  const token = apifyToken();
+  const api = (path, init) => fetch(`https://api.apify.com/v2/${path}`, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" } });
+  const need = videos.filter((v) => !existsSync(join(cache, "transcripts", `${v.id}.json`)) && !existsSync(join(cache, "none", `${v.id}.json`)));
+  stats.captions.hit += videos.length - need.length;
+  stats.captions.miss += need.length;
+  const cachedStatus = (v) => existsSync(join(cache, "none", `${v.id}.json`)) ? "cached-none" : "cached";
+  if (!need.length) return { results: videos.map((v) => ({ id: v.id, status: cachedStatus(v) })), run: null };
+  const urls = need.map((v) => `https://www.youtube.com/watch?v=${v.id}`);
+  const actor = args.actor === "supreme_coder"
+    ? { id: "supreme_coder~youtube-transcript-scraper", input: { urls: urls.map((url) => ({ url })), outputFormat: "json" } }
+    : { id: "scrape-creators~best-youtube-transcripts-scraper", input: { videoUrls: urls } };
+  let run = (await (await api(`acts/${actor.id}/runs?timeout=900&memory=1024`, { method: "POST", body: JSON.stringify(actor.input) })).json()).data;
+  while (!["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(run.status)) {
+    await sleep(5000);
+    run = (await (await api(`actor-runs/${run.id}`)).json()).data;
+  }
+  const items = await (await api(`datasets/${run.defaultDatasetId}/items?clean=true`)).json();
+  await sleep(8000); // per-result charges land a few seconds after the run
+  run = (await (await api(`actor-runs/${run.id}`)).json()).data;
+  const byId = new Map(items.map((it) => [it.id ?? (it.videoUrl ?? it.inputUrl ?? "").match(/[\w-]{11}$/)?.[0], it]));
+  const results = videos.map((v) => {
+    if (!need.includes(v)) return { id: v.id, status: cachedStatus(v) };
+    const it = byId.get(v.id);
+    // Both actors return the video's own track, so its language is the spoken language.
+    const lang = it?.languageCode ?? it?.language ?? "";
+    const english = /^en|^english/i.test(lang);
+    if (!it?.transcript?.length || !english) {
+      const reason = !it ? "no result" : it.error ? `actor error: ${String(it.error).slice(0, 60)}` : !it.transcript?.length ? "no transcript" : `spoken language ${lang}`;
+      writeFileSync(join(cache, "none", `${v.id}.json`), JSON.stringify({ id: v.id, reason }));
+      note({ kind: "none", id: v.id, reason });
+      return { id: v.id, status: "none", reason };
+    }
+    const kind = it.isGenerated === undefined || it.isGenerated === null ? "unknown" : it.isGenerated ? "auto" : "manual";
+    const segments = it.transcript.map((x) => x.startMs !== undefined
+      ? { start: Number(x.startMs) / 1000, end: Number(x.endMs) / 1000, text: entities(x.text).replace(/\s+/g, " ").trim() }
+      : { start: x.start, end: x.start + x.duration, text: entities(x.text).replace(/\s+/g, " ").trim() }).filter((x) => x.text);
+    writeFileSync(join(cache, "transcripts", `${v.id}.json`), JSON.stringify({ id: v.id, title: v.title, channel: v.channel, duration: v.duration, lang: it.languageCode, kind, source: "apify", segments }));
+    return { id: v.id, status: "fetched", kind, segments: segments.length };
+  });
+  return { results, run: { actor: actor.id, status: run.status, runSecs: run.stats?.runTimeSecs, costUSD: run.usageTotalUsd, charged: run.chargedEventCounts } };
+}
+
 async function pool(items, n, fn) {
   const results = new Array(items.length);
   let next = 0;
@@ -151,25 +211,30 @@ for (const q of queries) {
 const searchMs = Date.now() - started;
 console.log(`${queries.length} steps, ${picks.length} videos picked in ${(searchMs / 1000).toFixed(1)} s`);
 
-// Track lists come from the player response, which wasn't rate limited on
-// 2026-11-28, so those run three at a time; the caption requests themselves run
-// one at a time with a gap.
-const metaStart = Date.now();
-const need = picks.filter((v) => !existsSync(join(cache, "transcripts", `${v.id}.json`)) && !existsSync(join(cache, "none", `${v.id}.json`)));
-await pool(need, 3, async (v) => { v.meta = await meta(v); });
-const metaMs = Date.now() - metaStart;
-console.log(`track lists for ${need.length} videos in ${(metaMs / 1000).toFixed(1)} s`);
-const results = await pool(picks, concurrency, (v) => captions(v));
+let results, apifyRun = null, metaMs = 0;
+if (args.source === "apify") {
+  ({ results, run: apifyRun } = await viaApify(picks));
+} else {
+  // Track lists come from the player response, which wasn't rate limited at
+  // first, so those run three at a time; the caption requests themselves run
+  // one at a time with a gap.
+  const metaStart = Date.now();
+  const need = picks.filter((v) => !existsSync(join(cache, "transcripts", `${v.id}.json`)) && !existsSync(join(cache, "none", `${v.id}.json`)));
+  await pool(need, 3, async (v) => { v.meta = await meta(v); });
+  metaMs = Date.now() - metaStart;
+  console.log(`track lists for ${need.length} videos in ${(metaMs / 1000).toFixed(1)} s`);
+  results = await pool(picks, concurrency, (v) => captions(v));
+}
 const wallMs = Date.now() - started;
 const by = (s) => results.filter((r) => r.status === s).length;
 const sorted = [...stats.fetchMs].sort((a, b) => a - b);
 const pct = (p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : null;
 const segCount = readdirSync(join(cache, "transcripts")).reduce((n, f) => n + JSON.parse(readFileSync(join(cache, "transcripts", f), "utf8")).segments.length, 0);
 const report = {
-  at: new Date().toISOString(), concurrency, startGapMs: Number(args.gap), endGapMs: gapMs, steps: queries.length, videos: picks.length,
+  at: new Date().toISOString(), source: args.source, apifyRun, concurrency, startGapMs: Number(args.gap), endGapMs: gapMs, steps: queries.length, videos: picks.length,
   withTranscript: by("fetched") + by("cached"), fetched: by("fetched"), cached: by("cached"), none: by("none") + by("cached-none"), gaveUp: by("gave-up"),
   searches: stats.searches, captionCalls: stats.captions, captionRequests: stats.captionRequests, http429: stats.http429, retries: stats.retries, blockedMs: stats.blockedMs,
-  kinds: Object.fromEntries(["manual", "auto", "auto-translated"].map((k) => [k, results.filter((r) => r.kind === k).length])),
+  kinds: Object.fromEntries(["manual", "auto", "auto-translated", "unknown"].map((k) => [k, results.filter((r) => r.kind === k).length])),
   fetchMs: { p50: pct(0.5), p95: pct(0.95) }, searchMs, metaMs, wallMs, segmentsInCache: segCount,
   noCaptions: results.filter((r) => r.status === "none").map((r) => ({ id: r.id, reason: r.reason })),
 };

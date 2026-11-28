@@ -111,13 +111,30 @@ const titles = Object.fromEntries(transcripts.map((t) => [t.id, t.title]));
 const knn = db.prepare(`
   SELECT s.video, s.start, s.text, v.distance FROM segment_vec v JOIN segments s ON s.id = v.rowid
   WHERE v.embedding MATCH ? AND k = 5 ORDER BY v.distance`);
-const queries = [
-  "why sequential logic uses non-blocking assignments in Verilog",
-  "an invariant is true in every reachable state",
-  "why the eight puzzle with two tiles swapped can't be solved",
-  "difference between IaaS PaaS and SaaS",
-  "Terraform plan and apply workflow", // nothing in the corpus covers this: a control
+// Each query paraphrases one A4 step; the right answer is any of the videos
+// A4 picked for that step (same rule as fetch.mjs). The last is a control
+// whose topic no video in the corpus covers.
+const a4 = join(here, "../a4-captions");
+const stepsDef = JSON.parse(readFileSync(join(a4, "steps.json"), "utf8"));
+const picksFor = {};
+{
+  const seen = new Set();
+  for (const q of [...stepsDef.cloud, ...stepsDef.verilog]) {
+    const f = join(a4, "cache/search", `${createHash("sha256").update(q).digest("hex").slice(0, 16)}.json`);
+    const rows = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).rows : [];
+    picksFor[q] = rows.filter((v) => v.duration >= 240 && v.duration <= 3600 && !seen.has(v.id)).slice(0, 3).map((v) => v.id);
+    picksFor[q].forEach((id) => seen.add(id));
+  }
+}
+const probes = [
+  ["why sequential logic should use non-blocking assignments", "Verilog blocking vs non-blocking assignments"],
+  ["a type 1 hypervisor runs directly on the hardware", "types of virtualization and hypervisors type 1 type 2"],
+  ["a CDN serves cached copies from edge servers close to the user", "content delivery network how it works"],
+  ["the map phase emits key value pairs and the reduce phase aggregates them", "MapReduce and HDFS explained"],
+  ["a Moore machine's output depends only on its current state", "Verilog finite state machine Moore Mealy"],
+  ["proving the eight puzzle can't swap two tiles with an invariant", null],
 ];
+const queries = probes.map(([q]) => q);
 const qEmb = await embed(queries);
 const results = queries.map((q, i) => {
   const v = new Float32Array(qEmb[i]);
@@ -149,14 +166,18 @@ function synthetic(n) {
 }
 const scaling = [1000, 10000, 50000].map(synthetic);
 
-// Which video each query should find; the last query is a control with no answer in the corpus.
-const expected = ["XI0K-HAxbO0", "gVdrFsnOo_s", "gVdrFsnOo_s", "K6OiQ7woPw4", null];
-const top1 = queries.map((q, i) => knn.all(new Float32Array(qEmb[i]))[0]);
-const quality = {
-  top1Right: top1.slice(0, 4).filter((r, i) => r.video === expected[i]).length + " of 4",
-  weakestRelevant: +Math.min(...top1.slice(0, 4).map((r) => 1 - r.distance)).toFixed(3),
-  control: +(1 - top1[4].distance).toFixed(3),
-};
+const inCorpus = new Set(segs.map((x) => x.video));
+const quality = { probes: [] };
+probes.forEach(([q, step], i) => {
+  const rows = knn.all(new Float32Array(qEmb[i]));
+  const want = step ? picksFor[step].filter((id) => inCorpus.has(id)) : [];
+  quality.probes.push({ q, top1Sim: +(1 - rows[0].distance).toFixed(3), top1Right: step ? want.includes(rows[0].video) : null, inTop5: step ? rows.some((r) => want.includes(r.video)) : null, answerable: step ? want.length > 0 : false });
+});
+const rel = quality.probes.filter((p) => p.answerable);
+quality.top1Right = `${rel.filter((p) => p.top1Right).length} of ${rel.length}`;
+quality.inTop5 = `${rel.filter((p) => p.inTop5).length} of ${rel.length}`;
+quality.weakestRelevant = Math.min(...rel.map((p) => p.top1Sim));
+quality.control = quality.probes.at(-1).top1Sim;
 quality.margin = +(quality.weakestRelevant - quality.control).toFixed(3);
 
 const report = {
