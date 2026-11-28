@@ -1,13 +1,37 @@
+import type { Logger } from "@open-academy/config";
 import type { JobEvent, JobRunner } from "@open-academy/engine";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { localOnly } from "./guard.ts";
 
 const finished = new Set(["done", "failed", "stopped"]);
 
+export interface AppDeps {
+  runner: JobRunner;
+  /** Hosts and origins allowed in (see guard.ts); hosts null skips the Host check, for tests. */
+  access?: { hosts: string[] | null; origins: string[] };
+  log?: Logger;
+}
+
 /** The HTTP API. Kept apart from main.ts so tests can call it without a socket. */
-export function createApp(deps: { runner: JobRunner }) {
-  const { runner } = deps;
+export function createApp(deps: AppDeps) {
+  const { runner, log } = deps;
   const app = new Hono();
+
+  // One line per request, refused ones included: method, path, status, time. Never headers or bodies.
+  if (log) {
+    app.use("*", async (c, next) => {
+      const t = performance.now();
+      await next();
+      log("request", {
+        method: c.req.method,
+        path: c.req.path,
+        status: c.res.status,
+        ms: Math.round(performance.now() - t),
+      });
+    });
+  }
+  app.use("*", localOnly(deps.access ?? { hosts: null, origins: [] }));
 
   app.get("/api/health", (c) => c.json({ ok: true }));
 

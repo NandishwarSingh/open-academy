@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.8",
+    "@open-academy/config": "workspace:*",
     "@open-academy/db": "workspace:*",
     "@open-academy/engine": "workspace:*",
     "@open-academy/schema": "workspace:*",
+    "@open-academy/store": "workspace:*",
     "hono": "4.13.18"
   }
 }

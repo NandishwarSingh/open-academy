@@ -11,6 +11,7 @@ apps/server       local HTTP API (Hono), binds to 127.0.0.1 only
 packages/schema   course, step and id types (zod), shared by everything
 packages/store    courses as versioned files: every change kept, undo, redo, restore
 packages/engine   the job runner: a journal in SQLite, live progress, stop and resume, crash recovery
+packages/config   keys loaded at runtime and scrubbed from everything written, JSON-lines logging
 packages/db       SQLite (built into Node) for progress, reviews, attempts, ratings, caches and jobs, with timestamped migrations
 spikes/           one-off experiments, each its own package
 ```

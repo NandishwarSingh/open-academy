@@ -125,10 +125,19 @@ export class JobRunner {
   readonly #clock: Clock;
   readonly #gate: UsageGate | undefined;
   readonly #wakeups = new Map<string, { cancel(): void }>();
+  readonly #redact: (text: string) => string;
   #idle: Array<() => void> = [];
 
-  constructor(db: DatabaseSync, opts: { concurrency?: number; clock?: Clock; gate?: UsageGate } = {}) {
+  /**
+   * `redact` scrubs key values from everything the runner stores or sends:
+   * stage outputs, errors and progress messages.
+   */
+  constructor(
+    db: DatabaseSync,
+    opts: { concurrency?: number; clock?: Clock; gate?: UsageGate; redact?: (text: string) => string } = {},
+  ) {
     this.#db = db;
+    this.#redact = opts.redact ?? ((t) => t);
     this.#concurrency = opts.concurrency ?? 2;
     this.#clock = opts.clock ?? realClock;
     this.#gate = opts.gate;
@@ -150,7 +159,7 @@ export class JobRunner {
       .prepare(
         "INSERT INTO jobs (id, kind, course_id, input, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
       )
-      .run(id, kind, opts.courseId ?? null, JSON.stringify(input ?? null), at, at);
+      .run(id, kind, opts.courseId ?? null, this.#json(input), at, at);
     this.#schedule();
     return id;
   }
@@ -255,7 +264,12 @@ export class JobRunner {
   }
 
   #emit(id: string, e: JobEvent) {
-    this.#events.emit(id, e);
+    this.#events.emit(id, JSON.parse(this.#redact(JSON.stringify(e))) as JobEvent);
+  }
+
+  /** JSON for the journal, with key values scrubbed. */
+  #json(value: unknown): string {
+    return this.#redact(JSON.stringify(value ?? null));
   }
 
   #setStatus(id: string, status: JobStatus, extra: { error?: string; output?: unknown } = {}) {
@@ -263,8 +277,8 @@ export class JobRunner {
       .prepare("UPDATE jobs SET status = ?, error = ?, output = COALESCE(?, output), updated_at = ? WHERE id = ?")
       .run(
         status,
-        extra.error ?? null,
-        extra.output === undefined ? null : JSON.stringify(extra.output),
+        extra.error === undefined ? null : this.#redact(extra.error),
+        extra.output === undefined ? null : this.#json(extra.output),
         this.#stamp(),
         id,
       );
@@ -363,7 +377,7 @@ export class JobRunner {
         if (signal.aborted) throw new StoppedError();
       } catch (e) {
         const stopped = signal.aborted || e instanceof StoppedError;
-        const message = stopped ? "stopped" : String((e as Error)?.message ?? e);
+        const message = stopped ? "stopped" : this.#redact(String((e as Error)?.message ?? e));
         this.#tx(() => {
           this.#db
             .prepare(
@@ -387,7 +401,7 @@ export class JobRunner {
           .prepare(
             "UPDATE stage_attempts SET finished_at = ?, outcome = 'done', output = ? WHERE job_id = ? AND stage = ? AND attempt = ?",
           )
-          .run(this.#stamp(), JSON.stringify(out ?? null), id, stage.name, attempt);
+          .run(this.#stamp(), this.#json(out), id, stage.name, attempt);
         this.#db.prepare("UPDATE jobs SET updated_at = ? WHERE id = ?").run(this.#stamp(), id);
       });
       this.#emit(id, { type: "stage", stage: stage.name, event: "done", attempt });

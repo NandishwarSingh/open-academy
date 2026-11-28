@@ -48,9 +48,12 @@ interface Head {
  */
 export class CourseStore {
   readonly root: string;
+  readonly #redact: (text: string) => string;
 
-  constructor(root: string) {
+  /** `redact` scrubs key values from every course before it's written. */
+  constructor(root: string, opts: { redact?: (text: string) => string } = {}) {
     this.root = root;
+    this.#redact = opts.redact ?? ((t) => t);
     mkdirSync(root, { recursive: true });
   }
 
@@ -91,7 +94,7 @@ export class CourseStore {
 
   /** Saves a new version. The course is validated first; an invalid one changes nothing. */
   write(course: CourseInput, meta: { author: Author; message: string }): VersionInfo {
-    const parsed = Course.parse(course);
+    const parsed = Course.parse(JSON.parse(this.#redact(JSON.stringify(course))));
     const id = CourseIdSchema.parse(parsed.id);
     mkdirSync(join(this.dir(id), "versions"), { recursive: true });
     const head = this.exists(id) ? this.loadHead(id) : { head: 0, redo: [] };
@@ -101,7 +104,7 @@ export class CourseStore {
       parent: head.head,
       at: new Date().toISOString(),
       author: meta.author,
-      message: meta.message,
+      message: this.#redact(meta.message),
       steps: parsed.steps.length,
     };
     atomicWrite(this.snapshotFile(id, info.n), gzipSync(JSON.stringify(parsed)));
