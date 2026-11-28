@@ -31,6 +31,7 @@ Rules for this file:
 - 2026-11-29: Work goes shortest doable phase first (my call): A9 runs in the background while C starts, since nothing in C waits on YouTube. B runs once I've done the B1 walkthrough.
 - 2026-11-29: The stack for C: a pnpm workspace on Node 22, which runs TypeScript directly (type stripping), so the server and engine have no build step; TypeScript 7 for type checks, Biome for lint and format, node:test for tests. The web app joins in B6 or E1.
 - 2026-11-29: Phase C gate holds (CI green on cae1cfa, 57 tests; foreign origins refused). It was estimated at 2.25 days and took about an hour of focused agent time, so the C estimates were far too high for code without UI or model calls; the estimates for phases with agents, UI and my own checks stay as they are until D shows how those go.
+- 2026-11-29: The engine uses @anthropic-ai/claude-agent-sdk 0.3.332, newer than the two-week rule I use for other packages, because every spike measured its behaviour on that version and it matches my installed Claude Code 2.1.332.
 - 2026-11-28: API keys already on the machine may be used (OpenRouter for embeddings, ElevenLabs for narration). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
@@ -123,7 +124,7 @@ Exit: CI green with every C test passing.
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| D1 | Intake: a typed goal and/or PDFs become a normalized topic list (module, topic id, hours) | The syllabus PDFs I use all parse into topic lists, and I confirm 3 of them match the PDF | 0.5 day | doing | engine | |
+| D1 | Intake: a typed goal and/or PDFs become a normalized topic list (module, topic id, hours) | The syllabus PDFs I use all parse into topic lists, and I confirm 3 of them match the PDF | 0.5 day | partial 2026-11-29: all 13 PDFs in my MCA Syllabus folder parse; my check of 3 lists against their PDFs is still to do. packages/engine/src/intake reads the structure in code (module hours add up to each syllabus's total in all 13) and Haiku splits each module into topics copied word for word, checked in code: 60 of 61 studyable modules passed first time, 1 after a retry, none fell back to rules, and topics cover at least 98% of every module's text. 2 min and about $0.05 at list price for all 13. Lost "ti" ligatures in one PDF are repaired from the system dictionary (5 words). 13 tests with a fake model in CI. Lists in ~/.open-academy/intake | engine | owner |
 | D2 | Architect agent: builds the concept graph (outcomes, prerequisites, minutes, syllabus topic ids) | For the subject and for Verilog the graph is acyclic, and in syllabus mode every syllabus topic maps to at least one step, checked in code | 0.75 day | todo | engine | |
 | D3 | Researcher agent: what the field treats as essential, for typed goals | The Verilog graph's structure cites at least 5 sources, stored with the course | 0.5 day | todo | engine | |
 | D4 | Critic agent with a rubric; the architect revises until it passes (3 rounds at most) | Rubric scores logged per round for both test cases, and I rate the final Verilog roadmap 4 of 5 or better | 0.5 day | todo | engine | |

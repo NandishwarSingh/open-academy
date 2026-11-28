@@ -10,6 +10,10 @@
     "test": "node --no-warnings=ExperimentalWarning --test --test-timeout=30000 \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@open-academy/db": "workspace:*"
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "@open-academy/config": "workspace:*",
+    "@open-academy/db": "workspace:*",
+    "@open-academy/schema": "workspace:*",
+    "zod": "4.6.7"
   }
 }
