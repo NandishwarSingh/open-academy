@@ -20,6 +20,7 @@ Rules for this file:
 - 2026-11-28: Embeddings go through OpenRouter (text-embedding-3-small at 768 dims) instead of a local model. Measured: 1.5 s for 3 sentences, $0.02 per million tokens, so about $0.01 per course; Moore vs Mealy similarity 0.70, Moore vs normalization 0.15.
 - 2026-11-28: Lesson narration uses ElevenLabs across my two Starter accounts, with a monthly character cap because both are shared with my Shorts. On 2026-11-28 the second account had 24,851 of 40,000 characters left (resets 2026-12-19) and the first had 49 (resets 2026-12-10). Kokoro narrates whenever both are out.
 - 2026-11-28: A2 go. The engine runs scouts and other narrow agents itself, each as its own Haiku query with outputFormat json_schema, so Claude Code enforces the schema and our job runner owns parallelism and the journal. The Agent tool path also works (Sonnet delegating to a Haiku subagent) and stays for open-ended work like research, with background tasks turned off. Every run sets strictMcpConfig and disableClaudeAiConnectors so only our MCP tools load.
+- 2026-11-29: A5 go. The whisper.cpp fallback uses small.en (466 MB, already on this Mac): 40x real time on the M5 GPU and the lowest error rate in A5, below YouTube's automatic captions. 90 videos of about 15 minutes would take about 35 minutes of GPU time. Audio picks the original-language track by id, never plain bestaudio.
 - 2026-11-28: API keys already on the machine may be used (OpenRouter for embeddings, ElevenLabs for narration). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
@@ -41,7 +42,7 @@ Rules for this file:
 
 | Phase | State |
 |---|---|
-| A | A1 to A3 done, A4 doing, A8 dropped |
+| A | A1 to A3 and A5 done, A4 doing, A8 dropped |
 | B | Not started |
 | C | Not started |
 | D | Not started |
@@ -67,7 +68,7 @@ Rules for this file:
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | A4 | Captions at course scale, paced and cached | 30 steps x 3 videos: at least 85 of 90 transcripts fetched in under 10 min, a rerun is 100% cache hits, and the number of HTTP 429s is logged | 0.5 day | doing | video | |
-| A5 | whisper.cpp on the Mac's GPU (Metal) with word timestamps, opt-in | A 30-minute lecture transcribed with the real-time factor measured on this Mac, and a 2-minute stretch compared with the captions by word error rate | 0.25 day | todo | video | |
+| A5 | whisper.cpp on the Mac's GPU (Metal) with word timestamps, opt-in | A 30-minute lecture transcribed with the real-time factor measured on this Mac, and a 2-minute stretch compared with the captions by word error rate | 0.25 day | done 2026-11-29: spikes/a5-whisper. The first 30 min of MIT OCW 6.1200 lecture 4 (gVdrFsnOo_s), from its original English audio track (the video also has AI-dubbed tracks, so plain bestaudio is unsafe). whisper.cpp 1.8.4 on the M5 GPU (Metal): small.en took 45.5 s, real-time factor 0.025 (40x); large-v3-turbo-q5_0 took 72.3 s, 0.040 (25x); word timestamps add 2 to 5 s. Word error rate against the human captions at 10:00-12:00 and 25:00-27:00: small.en 4.7% and 3.6%, turbo 6.3% and 17.9% (it writes "Q n" for "qn"), YouTube's own automatic captions 25.1% and 7.6%. With yt-dlp 2026.11.23 the 81 min audio (28 MB) downloaded in 18 s; 2026.10.26 failed the n challenge and crawled at about 24 KB/s | video | |
 | A6 | Embeddings through OpenRouter (text-embedding-3-small, 768 dims) into sqlite-vec from Node | 1,000 transcript segments embedded and indexed, time and cost measured, top-5 query under 50 ms | 0.25 day | todo | video | |
 
 ### A.3 Budget and voice
