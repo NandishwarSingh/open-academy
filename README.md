@@ -9,6 +9,7 @@ Early days: there's no app to use yet. The build is planned step by step in [PLA
 ```
 apps/server       local HTTP API (Hono), binds to 127.0.0.1 only
 packages/schema   course, step and id types (zod), shared by everything
+packages/store    courses as versioned files: every change kept, undo, redo, restore
 spikes/           one-off experiments, each its own package
 ```
 
