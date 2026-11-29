@@ -41,6 +41,31 @@ test("transcripts are fetched once, cached, and the next account takes over when
   assert.deepEqual(calls, [], "the second time it comes from the cache");
 });
 
+test("runs take the accounts in turn, and a video without a transcript isn't paid for twice", async (t) => {
+  const calls: string[] = [];
+  const run: RunActor = async (token, _actor, input) => {
+    calls.push(token);
+    const urls = (input as { videoUrls: string[] }).videoUrls;
+    return {
+      status: 201,
+      items: urls
+        .map((u) => u.slice(-11))
+        .filter((id) => id !== "NoCaptions1")
+        .map((id) => ({ id, language: "English", transcript: lines(["hello"]) })),
+    };
+  };
+  const store = new TranscriptStore({ dir: tmp(t), tokens: ["a", "b", "c"], runActor: run });
+  await store.get(["FirstVideo1", "NoCaptions1"]);
+  await store.get(["SecondVide1"]);
+  await store.get(["ThirdVideo1"]);
+  await store.get(["FourthVide1"]);
+  assert.deepEqual(calls, ["a", "b", "c", "a"]);
+  calls.length = 0;
+  const again = await store.get(["NoCaptions1", "FirstVideo1"]);
+  assert.deepEqual(calls, [], "neither is fetched again");
+  assert.deepEqual([...again.keys()], ["FirstVideo1"]);
+});
+
 test("when every account refuses, it says so", async (t) => {
   const store = new TranscriptStore({
     dir: tmp(t),

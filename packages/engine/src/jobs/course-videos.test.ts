@@ -63,7 +63,7 @@ test("videos are searched, transcripts read, picked by the scout and saved, or a
   const search = {
     search: async (q: string) => {
       searches.push(q);
-      return q.startsWith("moore")
+      return q.toLowerCase().startsWith("moore")
         ? [hit("MooreVidEn1", "Moore machine explained", 600), hit("MooreVidAr1", "Moore machine", 600)]
         : [hit("MealyVidHi1", "Mealy machine", 900)];
     },
@@ -93,7 +93,11 @@ test("videos are searched, transcripts read, picked by the scout and saved, or a
   const id = runner.enqueue("course.videos", { courseId: "fsm" });
   await runner.idle();
   assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
-  assert.deepEqual(searches, ["moore machine", "mealy machine"]);
+  assert.deepEqual(
+    searches,
+    ["moore machine", "Moore machines explained", "mealy machine", "Mealy machines explained"],
+    "thin results are searched once more, wider",
+  );
   assert.ok(!prompts.some((p) => p.includes("MooreVidAr1")), "the Arabic transcript never reaches the scout");
   assert.ok(
     prompts.some((p) => p.includes("Hindi")),
@@ -105,4 +109,76 @@ test("videos are searched, transcripts read, picked by the scout and saved, or a
   assert.equal(course.steps[1]?.video, undefined);
   assert.equal(course.steps[1]?.noVideo, "Only names Mealy machines.");
   assert.equal(store.history("fsm").at(-1)?.message, "videos picked for 1 of 2 steps");
+});
+
+test("when the scout turns the first candidates down, it reads the next ones before giving up", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oa-videos-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new CourseStore(join(dir, "c"));
+  const step = (id: string, title: string) => ({
+    id,
+    title,
+    outcome: `Explain ${title}.`,
+    minutes: 20,
+    searchQuery: title,
+  });
+  store.write(
+    { schemaVersion: 1, id: "fsm", title: "FSMs", source: "goal", steps: [step("s01", "moore"), step("s02", "mealy")] },
+    { author: "me", message: "draft" },
+  );
+  const lists: Record<string, VideoHit[]> = {
+    moore: Array.from({ length: 8 }, (_, i) => hit(`MooreVid0${i}a`, `Moore ${i}`, 600)),
+    mealy: Array.from({ length: 8 }, (_, i) => hit(`MealyVid0${i}a`, `Mealy ${i}`, 600)),
+  };
+  const search = { search: async (q: string) => lists[q] ?? [] };
+  const fetched: string[][] = [];
+  const transcripts = {
+    get: async (ids: string[]) => {
+      fetched.push(ids);
+      return new Map(
+        ids.map((id) => [
+          id,
+          {
+            videoId: id,
+            language: "English",
+            english: true,
+            source: "apify" as const,
+            fetchedAt: "",
+            segments: [{ start: 0, end: 5, text: id }],
+          },
+        ]),
+      );
+    },
+  };
+  const prompts: string[] = [];
+  const ask = (async (opts: { prompt: string }) => {
+    prompts.push(opts.prompt);
+    // Moore: the second candidate of the second batch teaches it. Mealy: nothing does.
+    const value = opts.prompt.includes("MooreVid03a")
+      ? { pick: 2, depth: 3, covers: ["outputs"], note: "Works an example." }
+      : {
+          pick: 0,
+          depth: 1,
+          covers: [],
+          note: opts.prompt.includes("more candidates") ? "Still only names it." : "Too shallow.",
+        };
+    return { value, usage: [], ms: 1, turns: 1, trace: { toolUses: [], toolResults: [] } };
+  }) as unknown as Ask;
+  const runner = new JobRunner(openDatabase(":memory:"));
+  runner.register(courseVideosJob({ ask, store, search, transcripts, perStep: 2 }));
+  const id = runner.enqueue("course.videos", { courseId: "fsm" });
+  await runner.idle();
+  assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
+  const course = store.read("fsm");
+  assert.equal(course.steps[0]?.video?.videoId, "MooreVid03a");
+  assert.equal(course.steps[1]?.noVideo, "Too shallow. The next candidates didn't either: Still only names it.");
+  assert.ok(
+    prompts.some((p) => p.includes("turned down because: Too shallow.")),
+    "the second look knows why the first ones failed",
+  );
+  assert.equal(prompts.length, 4, "two looks per step, no more");
+  assert.ok(
+    fetched.some((ids) => ids.join() === "MooreVid02a,MooreVid03a"),
+    "the reserve is the next 2",
+  );
 });

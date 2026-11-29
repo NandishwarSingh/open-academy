@@ -11,7 +11,7 @@ import type { Transcript } from "../video/transcripts.ts";
 import { coursePracticeJob, timestamped } from "./course-practice.ts";
 
 const mcq = (n: number, at?: number) => ({
-  kind: "mcq",
+  kind: "mcq" as const,
   prompt: `Question ${n} about state machines?`,
   ...(at !== undefined ? { at } : {}),
   options: [
@@ -137,4 +137,89 @@ test("timestamped marks the transcript about every 30 seconds", () => {
     segments: [0, 10, 31, 70].map((s) => ({ start: s, end: s + 5, text: `at ${s}` })),
   };
   assert.equal(timestamped(t), "[0s] at 0 at 10 \n[31s] at 31 \n[70s] at 70");
+});
+
+test("questions written before a step had its video get linked to it, keeping their ids", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oa-practice-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new CourseStore(join(dir, "c"));
+  const video = {
+    videoId: "MooreVideo1",
+    title: "Moore machines",
+    channel: "c",
+    durationSec: 300,
+    language: "English",
+    depth: 3,
+    covers: [],
+    note: "",
+  };
+  const written = [1, 2, 3, 4, 5].map((n) => ({ ...mcq(n), id: `s01q${n}` }));
+  store.write(
+    {
+      schemaVersion: 1,
+      id: "xyz",
+      title: "XYZ",
+      source: "goal",
+      steps: [
+        { id: "s01", title: "Moore", outcome: "Draw one.", minutes: 20, video, questions: written },
+        {
+          id: "s02",
+          title: "No video",
+          outcome: "Do it.",
+          minutes: 20,
+          questions: written.map((q) => ({ ...q, id: q.id.replace("s01", "s02") })),
+        },
+      ],
+    },
+    { author: "me", message: "d" },
+  );
+  const transcript: Transcript = {
+    videoId: "MooreVideo1",
+    language: "English",
+    english: true,
+    source: "apify",
+    fetchedAt: "",
+    segments: [
+      { start: 0, end: 60, text: "Moore outputs depend on the state." },
+      { start: 60, end: 300, text: "Now an example." },
+    ],
+  };
+  const purposes: string[] = [];
+  const ask = (async (opts: { purpose: string }) => {
+    purposes.push(opts.purpose);
+    return {
+      value: {
+        places: [
+          { id: "s01q1", at: 12.6 },
+          { id: "s01q2", at: null },
+          { id: "s01q3", at: 9999 },
+          { id: "s09q9", at: 5 },
+        ],
+      },
+      usage: [],
+      ms: 1,
+      turns: 1,
+      trace: { toolUses: [], toolResults: [] },
+    };
+  }) as unknown as Ask;
+  const runner = new JobRunner(openDatabase(":memory:"));
+  runner.register(
+    coursePracticeJob({ ask, store, transcripts: { get: async () => new Map([["MooreVideo1", transcript]]) } }),
+  );
+  const id = runner.enqueue("course.practice", { courseId: "xyz" });
+  await runner.idle();
+  assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
+  assert.deepEqual(purposes, ["practice.locate"], "nothing is rewritten, and only the step with a video is located");
+  const qs = store.read("xyz").steps[0]?.questions ?? [];
+  assert.deepEqual(
+    qs.map((q) => [q.id, q.at]),
+    [
+      ["s01q1", 12],
+      ["s01q2", undefined],
+      ["s01q3", undefined],
+      ["s01q4", undefined],
+      ["s01q5", undefined],
+    ],
+    "same ids; a second past the video's end, or a question it doesn't teach, gets no link",
+  );
 });

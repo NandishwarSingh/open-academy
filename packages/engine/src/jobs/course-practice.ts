@@ -8,6 +8,7 @@ import type { Transcript, TranscriptStore } from "../video/transcripts.ts";
 export const COURSE_PRACTICE_STAGES: Record<string, string> = {
   write: "Writing practice questions",
   check: "Checking every question",
+  locate: "Linking questions to the videos",
   save: "Saving the practice",
 };
 
@@ -42,6 +43,10 @@ const Written = z.object({
 });
 const Checked = z.object({
   verdicts: z.array(z.object({ id: z.string(), keep: z.boolean(), reason: z.string().max(300) })),
+});
+const Located = z.object({
+  /** Each question's id and the second where the video teaches its answer, or null when it doesn't. */
+  places: z.array(z.object({ id: z.string(), at: z.number().min(0).nullable() })),
 });
 
 /** The step's video transcript with a timestamp every 30 seconds or so, cut to `max` characters. */
@@ -176,13 +181,60 @@ export function coursePracticeJob(deps: {
         },
       },
       {
+        // Questions written before the step had a video (from its outcome alone) get linked
+        // to the video now, keeping their ids so earlier answers still match them.
+        name: "locate",
+        run: async (prev, ctx) => {
+          const { courseId, kept } = prev as { courseId: string; kept: Record<string, Question[]> };
+          const course = deps.store.read(courseId);
+          const todo = course.steps.filter(
+            (s) => s.video && !(s.id in kept) && s.questions.length && s.questions.every((q) => q.at === undefined),
+          );
+          const located: Record<string, Record<string, number>> = {};
+          for (const [i, s] of todo.entries()) {
+            const t = s.video ? (await deps.transcripts.get([s.video.videoId])).get(s.video.videoId) : undefined;
+            if (!t) continue;
+            const r = await deps.ask({
+              purpose: "practice.locate",
+              model: "haiku",
+              schema: Located,
+              signal: ctx.signal,
+              prompt: `For each practice question below, find the second in this video's transcript (from the [Ns] marks) where its answer is taught. Use null when the video doesn't teach it.\n\nVIDEO "${s.video?.title}" TRANSCRIPT:\n${timestamped(t, 12000)}\n\nQUESTIONS:\n${JSON.stringify(s.questions.map((q) => ({ id: q.id, prompt: q.prompt })))}`,
+            });
+            const end = t.segments.at(-1)?.end ?? Number.POSITIVE_INFINITY;
+            located[s.id] = Object.fromEntries(
+              r.value.places.flatMap((p) =>
+                p.at !== null && p.at <= end && s.questions.some((q) => q.id === p.id)
+                  ? [[p.id, Math.floor(p.at)]]
+                  : [],
+              ),
+            );
+            ctx.progress({ message: `Linked ${i + 1} of ${todo.length} steps`, done: i + 1, total: todo.length });
+          }
+          return { courseId, kept, located };
+        },
+      },
+      {
         name: "save",
         run: async (prev) => {
-          const { courseId, kept } = prev as { courseId: string; kept: Record<string, Question[]> };
+          const {
+            courseId,
+            kept,
+            located = {},
+          } = prev as {
+            courseId: string;
+            kept: Record<string, Question[]>;
+            located?: Record<string, Record<string, number>>;
+          };
           const course = deps.store.read(courseId);
           const next = {
             ...course,
-            steps: course.steps.map((s) => (kept[s.id]?.length ? { ...s, questions: kept[s.id] as Question[] } : s)),
+            steps: course.steps.map((s) => {
+              if (kept[s.id]?.length) return { ...s, questions: kept[s.id] as Question[] };
+              const at = located[s.id];
+              if (!at) return s;
+              return { ...s, questions: s.questions.map((q) => (at[q.id] !== undefined ? { ...q, at: at[q.id] } : q)) };
+            }),
           };
           const total = next.steps.reduce((n, s) => n + s.questions.length, 0);
           const v = deps.store.write(next, { author: "agent:assessor", message: `practice: ${total} questions` });

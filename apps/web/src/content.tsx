@@ -18,6 +18,7 @@ const STAGES: Record<string, string> = {
   pick: "Picking the right video for each step",
   write: "Writing practice questions",
   check: "Checking every question",
+  locate: "Linking questions to the videos",
   save: "Saving",
 };
 

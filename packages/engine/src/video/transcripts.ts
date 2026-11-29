@@ -41,9 +41,10 @@ const entities = (t: string) =>
 
 /**
  * Transcripts through Apify (A11), so no caption request leaves this machine.
- * Each video is fetched once and cached as a file. The tokens are tried in
- * order: when one account is out of credit (402 or 403) the next one is used,
- * which spreads the load over all my accounts.
+ * Each video is fetched once and cached as a file; a video with no transcript
+ * is remembered for 30 days too, so it isn't paid for again. Each run starts
+ * at the next account in turn, which spreads the load over all my accounts,
+ * and when one is out of credit (402 or 403) the next one takes the run.
  */
 export class TranscriptStore {
   readonly #dir: string;
@@ -70,7 +71,7 @@ export class TranscriptStore {
     for (const id of new Set(videoIds)) {
       const c = this.cached(id);
       if (c) out.set(id, c);
-      else missing.push(id);
+      else if (!this.#knownEmpty(id)) missing.push(id);
     }
     if (!missing.length) return out;
     if (!this.#tokens.length)
@@ -83,7 +84,7 @@ export class TranscriptStore {
       lastStatus = r.status;
       if (r.status === 402 || r.status === 403) continue; // that account is out of credit or blocked
       if (r.status >= 300) throw new Error(`transcript actor answered HTTP ${r.status}`);
-      this.#next = (this.#next + tried) % this.#tokens.length;
+      this.#next = (this.#next + tried + 1) % this.#tokens.length;
       for (const item of r.items as {
         id?: string;
         language?: string;
@@ -109,11 +110,22 @@ export class TranscriptStore {
         renameSync(tmp, this.#file(t.videoId));
         out.set(t.videoId, t);
       }
+      for (const id of missing) if (!out.has(id)) writeFileSync(this.#emptyFile(id), new Date().toISOString());
       return out;
     }
     throw new Error(
       `every Apify account refused the run (last HTTP ${lastStatus}); they may all be out of credit this month`,
     );
+  }
+
+  #knownEmpty(videoId: string): boolean {
+    const file = this.#emptyFile(videoId);
+    if (!existsSync(file)) return false;
+    return Date.now() - Date.parse(readFileSync(file, "utf8")) < 30 * 24 * 3600 * 1000;
+  }
+
+  #emptyFile(videoId: string) {
+    return this.#file(videoId).replace(/\.json$/, ".none");
   }
 
   #file(videoId: string) {

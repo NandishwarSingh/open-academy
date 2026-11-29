@@ -85,7 +85,14 @@ export function courseVideosJob(deps: {
           const candidates: Record<string, VideoHit[]> = {};
           for (const [i, s] of todo.entries()) {
             if (ctx.signal.aborted) break;
-            candidates[s.id] = shortlist(await deps.search.search(s.searchQuery ?? `${s.title} ${course.title}`, 15));
+            const query = s.searchQuery ?? `${s.title} ${course.title}`;
+            let list = shortlist(await deps.search.search(query, 15));
+            // A narrow query can come back thin: widen it once.
+            const wider = `${s.title} explained`;
+            if (list.length < 8 && wider.toLowerCase() !== query.toLowerCase()) {
+              list = shortlist([...list, ...(await deps.search.search(wider, 15))]);
+            }
+            candidates[s.id] = list;
             ctx.progress({ message: `Searched ${i + 1} of ${todo.length} steps`, done: i + 1, total: todo.length });
           }
           return { courseId, candidates };
@@ -107,32 +114,46 @@ export function courseVideosJob(deps: {
             });
           }
           const usable: Record<string, Candidate[]> = {};
+          const reserve: Record<string, VideoHit[]> = {};
           for (const [stepId, list] of Object.entries(candidates)) {
             usable[stepId] = list.slice(0, perStep).flatMap((v) => {
               const t = got.get(v.id);
               return t?.segments.length && sayHindiOrEnglish(t.language) ? [{ ...v, language: t.language }] : [];
             });
+            // The next few, read only if the scout turns the first ones down.
+            reserve[stepId] = list.slice(perStep, perStep * 2);
           }
-          return { courseId, usable };
+          return { courseId, usable, reserve };
         },
       },
       {
         name: "pick",
         run: async (prev, ctx) => {
-          const { courseId, usable } = prev as { courseId: string; usable: Record<string, Candidate[]> };
+          const {
+            courseId,
+            usable,
+            reserve = {},
+          } = prev as {
+            courseId: string;
+            usable: Record<string, Candidate[]>;
+            reserve?: Record<string, VideoHit[]>;
+          };
           const course = deps.store.read(courseId);
           const steps = course.steps.filter((s) => usable[s.id]);
           const picks: Record<string, { video?: PickedVideo; noVideo?: string }> = {};
           let next = 0;
           let done = 0;
-          const one = async (stepId: string) => {
-            const step = course.steps.find((s) => s.id === stepId);
-            const cands = usable[stepId] ?? [];
-            if (!step) return;
-            if (!cands.length) {
-              picks[stepId] = { noVideo: "No candidate in Hindi or English had a transcript to check" };
-              return;
-            }
+          // The candidates in the reserve with a usable transcript, fetched only when needed.
+          const fromReserve = async (stepId: string): Promise<Candidate[]> => {
+            const list = reserve[stepId] ?? [];
+            if (!list.length) return [];
+            const got = await deps.transcripts.get(list.map((v) => v.id));
+            return list.flatMap((v) => {
+              const t = got.get(v.id);
+              return t?.segments.length && sayHindiOrEnglish(t.language) ? [{ ...v, language: t.language }] : [];
+            });
+          };
+          const judge = async (step: Course["steps"][number], cands: Candidate[], earlier = "") => {
             const got = await deps.transcripts.get(cands.map((c) => c.id));
             const list = cands
               .map((c, i) => {
@@ -145,7 +166,7 @@ export function courseVideosJob(deps: {
               model: "haiku",
               schema: Verdict,
               signal: ctx.signal,
-              prompt: `Pick the one YouTube video that best teaches this course step to a student, from the candidates below. Judge from the transcripts, not the titles: it has to really teach the outcome, at the right depth, mostly about this step. Hindi and English are both fine. If none teaches it well, pick 0 and say why.
+              prompt: `Pick the one YouTube video that best teaches this course step to a student, from the candidates below. Judge from the transcripts, not the titles: it has to really teach the step's ideas, correctly, at the right depth, mostly about this step. The outcome's hands-on parts (a lab, a config to write, a calculation, a project) are practised after the video, so a video that teaches the ideas behind them well counts. Hindi and English are both fine. If none teaches it well, pick 0 and say why.${earlier ? `\n\nThese are more candidates; the first ones were turned down because: ${earlier}` : ""}
 
 COURSE: ${course.title}
 STEP: ${step.title}
@@ -156,7 +177,25 @@ ${list}
 Return: pick (1-based, or 0), depth of the picked one (1 mentions it, 3 explains it with an example, 5 examples, pitfalls and worked problems), what it covers (short phrases), and a one-sentence note on why.`,
             });
             const v = r.value;
-            const c = v.pick > 0 ? cands[v.pick - 1] : undefined;
+            return { v, c: v.pick > 0 ? cands[v.pick - 1] : undefined };
+          };
+          const one = async (stepId: string) => {
+            const step = course.steps.find((s) => s.id === stepId);
+            if (!step) return;
+            let cands = usable[stepId] ?? [];
+            let earlier = "";
+            let round = cands.length ? await judge(step, cands) : null;
+            // Turned down, or nothing usable: one more look at the next candidates.
+            if (!round?.c) {
+              earlier = round?.v.note ?? "None of the first ones had a Hindi or English transcript.";
+              cands = await fromReserve(stepId);
+              if (cands.length) round = await judge(step, cands, earlier);
+            }
+            if (!round) {
+              picks[stepId] = { noVideo: "No candidate in Hindi or English had a transcript to check" };
+              return;
+            }
+            const { v, c } = round;
             picks[stepId] = c
               ? {
                   video: {
@@ -170,7 +209,10 @@ Return: pick (1-based, or 0), depth of the picked one (1 mentions it, 3 explains
                     note: v.note,
                   },
                 }
-              : { noVideo: v.note };
+              : {
+                  noVideo:
+                    earlier && earlier !== v.note ? `${earlier} The next candidates didn't either: ${v.note}` : v.note,
+                };
           };
           await Promise.all(
             Array.from({ length: deps.concurrency ?? 4 }, async () => {
