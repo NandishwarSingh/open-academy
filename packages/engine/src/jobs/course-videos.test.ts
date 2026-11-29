@@ -9,7 +9,7 @@ import type { Ask } from "../agents/ask.ts";
 import { JobRunner } from "../jobs.ts";
 import type { Transcript } from "../video/transcripts.ts";
 import type { VideoHit } from "../video/youtube.ts";
-import { courseVideosJob, sayHindiOrEnglish, shortlist } from "./course-videos.ts";
+import { courseVideosJob, sayHindiOrEnglish, shortlist, widerQueries } from "./course-videos.ts";
 
 const hit = (id: string, title: string, duration: number): VideoHit => ({ id, title, channel: "ch", duration });
 
@@ -28,6 +28,19 @@ test("the shortlist keeps 2 to 60 minute videos in Hindi or English, once each",
     ["AAAAAAAAAA1", "AAAAAAAAAA6"],
   );
   assert.ok(sayHindiOrEnglish("Hindi") && sayHindiOrEnglish("English") && !sayHindiOrEnglish("Arabic"));
+});
+
+test("thin searches are retried shorter: no labels, asides, board names or minus words", () => {
+  assert.deepEqual(
+    widerQueries("Optional: ROM and block RAM inference", "Verilog block RAM inference Vivado ROM readmemh"),
+    ["ROM and block RAM inference", "Verilog block RAM inference"],
+  );
+  assert.deepEqual(
+    widerQueries("XDC pin constraints for the Mimas A7 Mini", "Vivado XDC constraints PACKAGE_PIN IOSTANDARD tutorial"),
+    ["XDC pin constraints", "Vivado XDC constraints PACKAGE_PIN"],
+  );
+  assert.deepEqual(widerQueries("Verilator linting", "Verilator lint-only -Wall tutorial"), ["Verilator linting"]);
+  assert.deepEqual(widerQueries("Hypervisors (with lab)", "hypervisors"), [], "nothing new to try");
 });
 
 test("videos are searched, transcripts read, picked by the scout and saved, or a reason is kept", async (t) => {
@@ -95,7 +108,7 @@ test("videos are searched, transcripts read, picked by the scout and saved, or a
   assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
   assert.deepEqual(
     searches,
-    ["moore machine", "Moore machines explained", "mealy machine", "Mealy machines explained"],
+    ["moore machine", "Moore machines", "mealy machine", "Mealy machines"],
     "thin results are searched once more, wider",
   );
   assert.ok(!prompts.some((p) => p.includes("MooreVidAr1")), "the Arabic transcript never reaches the scout");

@@ -33,6 +33,29 @@ export function shortlist(hits: VideoHit[], max = 15): VideoHit[] {
     .slice(0, max);
 }
 
+/** YouTube reads "-word" as "without word", and long, exact queries find almost nothing. */
+const plain = (q: string) =>
+  q
+    .split(/\s+/)
+    .filter((w) => w && !w.startsWith("-"))
+    .join(" ");
+
+/**
+ * Shorter searches for a step whose first one came back thin: its title without a label
+ * ("Optional:", "Capstone spec:"), asides in brackets or a "for the <board>" ending, then
+ * the first 4 words of its query. "Verilog block RAM inference Vivado ROM readmemh" found
+ * 1 video; "ROM and block RAM inference" found 14.
+ */
+export function widerQueries(title: string, query: string): string[] {
+  const t = title
+    .replace(/^[^:]{1,24}:\s*/, "")
+    .replace(/\([^)]*\)/g, "")
+    .replace(/\s+(for|on|with|using) (the|my|a) .*$/i, "");
+  const first = plain(query).split(" ").slice(0, 4).join(" ");
+  const seen = new Set([plain(query).toLowerCase()]);
+  return [plain(t), first].filter((q) => q && !seen.has(q.toLowerCase()) && seen.add(q.toLowerCase()));
+}
+
 /** A transcript cut to what a judge needs: its start, its middle and its end, with timestamps. */
 export function sample(t: Transcript, each = 700): string {
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -86,10 +109,10 @@ export function courseVideosJob(deps: {
           for (const [i, s] of todo.entries()) {
             if (ctx.signal.aborted) break;
             const query = s.searchQuery ?? `${s.title} ${course.title}`;
-            let list = shortlist(await deps.search.search(query, 15));
-            // A narrow query can come back thin: widen it once.
-            const wider = `${s.title} explained`;
-            if (list.length < 8 && wider.toLowerCase() !== query.toLowerCase()) {
+            let list = shortlist(await deps.search.search(plain(query), 15));
+            // A narrow query can come back thin: try shorter ones.
+            for (const wider of widerQueries(s.title, query)) {
+              if (list.length >= 8) break;
               list = shortlist([...list, ...(await deps.search.search(wider, 15))]);
             }
             candidates[s.id] = list;
