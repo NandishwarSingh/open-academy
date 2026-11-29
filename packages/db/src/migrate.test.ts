@@ -93,7 +93,9 @@ test("openDatabase creates the file, migrates it, and turns foreign keys on", (t
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const db = openDatabase(join(dir, "nested", "open-academy.db"));
   assert.equal((db.prepare("PRAGMA foreign_keys").get() as { foreign_keys: number }).foreign_keys, 1);
-  db.prepare("INSERT INTO jobs VALUES ('j1', 'build', NULL, '{}', 'queued', NULL, NULL, NULL, 'now', 'now')").run();
+  db.prepare(
+    "INSERT INTO jobs (id, kind, input, status, created_at, updated_at) VALUES ('j1', 'build', '{}', 'queued', 'now', 'now')",
+  ).run();
   assert.throws(
     () =>
       db

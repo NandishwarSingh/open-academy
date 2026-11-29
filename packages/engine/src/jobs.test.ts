@@ -207,3 +207,40 @@ for (const kp of [
       assert.equal(job?.attempts.filter((a) => a.stage === s && a.outcome === "done").length, 1, `${s} finished once`);
   });
 }
+
+test("a job that waits for another starts only when that one is done", async (t) => {
+  const { runner } = setup(t, 60);
+  const first = runner.enqueue("demo", { n: 1 });
+  const second = runner.enqueue("demo", { n: 1 }, { after: first });
+  assert.equal(runner.get(second)?.status, "queued");
+  assert.equal(runner.get(second)?.after, first);
+  await runner.idle();
+  assert.equal(runner.get(second)?.status, "done");
+  const s1 = runner.get(first)?.updatedAt ?? "";
+  const s2 = runner.get(second)?.attempts[0]?.startedAt ?? "";
+  assert.ok(s2 >= s1, "the second started after the first finished");
+});
+
+test("a job waiting for one that failed stays queued", async (t) => {
+  const { runner } = setup(t, 10);
+  runner.register({
+    kind: "boom",
+    stages: [
+      {
+        name: "x",
+        run: async () => {
+          throw new Error("no");
+        },
+      },
+    ],
+  });
+  const first = runner.enqueue("boom", null);
+  const second = runner.enqueue("demo", { n: 1 }, { after: first });
+  await runner.idle();
+  assert.equal(runner.get(first)?.status, "failed");
+  assert.equal(runner.get(second)?.status, "queued");
+  runner.register({ kind: "boom", stages: [{ name: "x", run: async () => "fine" }] });
+  runner.resume(first);
+  await runner.idle();
+  assert.equal(runner.get(second)?.status, "done");
+});

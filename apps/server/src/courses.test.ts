@@ -101,3 +101,39 @@ test("marking a step stressed moves it up in Next up, and bad marks are refused"
   assert.equal((await put("s99", { stressed: true })).status, 404);
   assert.equal((await put("s02", { hint: null })).status, 200, "a hint can be cleared");
 });
+
+test("approving queues the videos job and the practice job after it, once", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oa-approve-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = openDatabase(":memory:");
+  const store = new CourseStore(join(dir, "courses"));
+  store.write(
+    {
+      schemaVersion: 1,
+      id: "fsm-basics",
+      title: "FSM basics",
+      source: "goal",
+      steps: [{ id: "s01", title: "States", outcome: "Draw one.", minutes: 20 }],
+    },
+    { author: "me", message: "test" },
+  );
+  const runner = new JobRunner(db, { concurrency: 1 });
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  runner.register({ kind: "course.videos", stages: [{ name: "pick", run: async () => gate }] });
+  runner.register({ kind: "course.practice", stages: [{ name: "write", run: async () => "ok" }] });
+  const app = createApp({ runner, store, db });
+  const res = await app.request("/api/courses/fsm-basics/approve", { method: "POST" });
+  assert.equal(res.status, 202);
+  const { videos, practice } = (await res.json()) as { videos: string; practice: string };
+  assert.equal(runner.get(practice)?.after, videos);
+  assert.equal((await app.request("/api/courses/fsm-basics/approve", { method: "POST" })).status, 409);
+  const listed = (await (await app.request("/api/jobs?courseId=fsm-basics")).json()) as { id: string }[];
+  assert.deepEqual(listed.map((j) => j.id).sort(), [videos, practice].sort());
+  release();
+  await runner.idle();
+  assert.equal(runner.get(practice)?.status, "done");
+  assert.equal((await app.request("/api/courses/nope/approve", { method: "POST" })).status, 404);
+});

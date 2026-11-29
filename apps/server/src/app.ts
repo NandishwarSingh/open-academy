@@ -119,11 +119,25 @@ export function createApp(deps: AppDeps) {
   );
 
   // Recent jobs, for showing builds in progress. The input is summed up, never returned whole.
+  // Approving a roadmap starts its content: the videos job, then the practice job, which waits for it.
+  app.post("/api/courses/:id/approve", (c) => {
+    const id = c.req.param("id");
+    if (!CourseId.safeParse(id).success || !deps.store?.exists(id)) return c.json({ error: "no such course" }, 404);
+    const busy = runner
+      .list({ courseId: id, limit: 10 })
+      .some((j) => ["queued", "running", "paused"].includes(j.status));
+    if (busy) return c.json({ error: "videos and practice are already being made for this course" }, 409);
+    const videos = runner.enqueue("course.videos", { courseId: id }, { courseId: id });
+    const practice = runner.enqueue("course.practice", { courseId: id }, { courseId: id, after: videos });
+    return c.json({ videos, practice }, 202);
+  });
+
   app.get("/api/jobs", (c) => {
     const kind = c.req.query("kind");
+    const courseId = c.req.query("courseId");
     const limit = Math.min(50, Math.max(1, Number(c.req.query("limit")) || 10));
     return c.json(
-      runner.list({ ...(kind ? { kind } : {}), limit }).map((j) => {
+      runner.list({ ...(kind ? { kind } : {}), ...(courseId ? { courseId } : {}), limit }).map((j) => {
         const input = (j.input ?? {}) as { pdfName?: string; goal?: string };
         const open = runner
           .get(j.id)
@@ -133,6 +147,7 @@ export function createApp(deps: AppDeps) {
           id: j.id,
           kind: j.kind,
           status: j.status,
+          after: j.after,
           label: input.pdfName ?? input.goal?.slice(0, 120) ?? j.kind,
           stage: open?.stage ?? null,
           // Only the course a build made; a job's output can hold anything.

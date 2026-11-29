@@ -13,7 +13,7 @@ const step = (id: string, difficulty: number, prereqs: string[] = []): Step =>
     prereqs,
     syllabusTopics: [],
     sources: [],
-    clips: [],
+    questions: [],
   }) as unknown as Step;
 // s01 is the root; s02 (easy) and s03 (hard) need it; s04 needs s02.
 const steps = [step("s01", 2), step("s02", 1, ["s01"]), step("s03", 4, ["s01"]), step("s04", 2, ["s02"])];

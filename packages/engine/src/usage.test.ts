@@ -150,3 +150,33 @@ test("the gate clears once the reset has passed", () => {
   assert.equal(gate.check(at(warning.resetsAt)), null);
   assert.equal(gate.check(recordedAt), null, "a cleared pause stays cleared");
 });
+
+test("a stage refused for the usage limit pauses the job instead of failing it, then runs again", async () => {
+  const gate = new UsageGate();
+  const time = fakeClock(recordedAt);
+  const runner = new JobRunner(openDatabase(":memory:"), { clock: time.clock, gate });
+  let tries = 0;
+  runner.register({
+    kind: "build",
+    stages: [
+      {
+        name: "review",
+        run: async () => {
+          tries++;
+          if (tries === 1)
+            throw new Error("Claude Code returned an error result: You've hit your weekly limit · resets 12:30pm");
+          return "ok";
+        },
+      },
+    ],
+  });
+  const id = runner.enqueue("build", null);
+  await runner.idle();
+  const job = runner.get(id);
+  assert.equal(job?.status, "paused");
+  assert.equal(job?.error, null);
+  time.advanceTo(new Date(recordedAt.getTime() + 30 * 60_000));
+  await runner.idle();
+  assert.equal(runner.get(id)?.status, "done");
+  assert.equal(tries, 2);
+});

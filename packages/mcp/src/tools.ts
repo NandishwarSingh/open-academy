@@ -26,7 +26,7 @@ export interface Tool {
 }
 
 const COURSE_FORMAT = `A course is JSON: {"schemaVersion": 1, "id": "lowercase-words-with-hyphens", "title": "...", "goal": "what the learner wants (optional)", "source": "goal" | "syllabus" | "both", "steps": [...], "sources": []}.
-Each step: {"id": "s01", "title": "...", "outcome": "one measurable sentence starting with a verb", "prereqs": ["s01"], "minutes": 15-240, "searchQuery": "...", "clips": [{"videoId": "11-char id", "start": seconds, "end": seconds, "depth": 1-5, "covers": ["..."], "note": "..."}]}.
+Each step: {"id": "s01", "title": "...", "outcome": "one measurable sentence starting with a verb", "prereqs": ["s01"], "minutes": 15-240, "searchQuery": "...", "video": {"videoId": "11-char id", "title": "...", "channel": "...", "durationSec": seconds, "language": "English", "depth": 1-5, "covers": ["..."], "note": "why this one"}}.
 Prerequisites must point at steps in the course and can't form a cycle.`;
 
 /** The tools the open-academy MCP server offers, as plain handlers so they can be tested without a transport. */

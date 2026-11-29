@@ -170,7 +170,7 @@ h3 {
 
 .oa-step {
   display: grid;
-  grid-template-columns: 12px 44px 1fr auto;
+  grid-template-columns: 12px 44px 1fr auto auto;
   align-items: center;
   gap: var(--msui-space-3);
   padding: 10px var(--msui-space-3);
@@ -290,7 +290,7 @@ h3 {
     width: 100%;
   }
   .oa-step {
-    grid-template-columns: 12px 36px 1fr;
+    grid-template-columns: 12px 36px 1fr auto;
   }
   .oa-step-min {
     display: none;
@@ -333,3 +333,42 @@ h3 {
 }
 
 /* Reduced motion needs nothing else here: MorphScreenUI's duration tokens drop to 0 for it. */
+
+/* What a step already has: a video (sky), no good video (rose), practice (peach). */
+.oa-step-has {
+  display: inline-flex;
+  gap: 6px;
+  min-width: 28px;
+  justify-content: flex-end;
+}
+
+/* Approve, and the content jobs' lines. */
+.oa-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--msui-space-3);
+  padding: var(--msui-space-5);
+  border: 1px solid var(--msui-hairline);
+  border-radius: var(--msui-r-card);
+  background: var(--msui-base);
+}
+
+.oa-jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--msui-space-2);
+}
+
+.oa-job {
+  display: grid;
+  grid-template-columns: 12px 80px 1fr;
+  align-items: center;
+  gap: var(--msui-space-3);
+}
+
+.oa-job-name {
+  font-weight: 560;
+}

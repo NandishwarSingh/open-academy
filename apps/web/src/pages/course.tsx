@@ -1,5 +1,6 @@
 import { Alert, Button, Skeleton } from "hosanna-ui";
 import { type CourseView, type Step, type StepStatus, useResource } from "../api.ts";
+import { Content } from "../content.tsx";
 import { Link } from "../router.tsx";
 
 const dot: Record<StepStatus, string> = { done: "msui-mint", doing: "msui-lilac", todo: "", skipped: "" };
@@ -38,6 +39,17 @@ function StepRow({
             </>
           )}
           {reasons && reasons.length > 0 && <span className="oa-step-why msui-small">{reasons.join(" · ")}</span>}
+        </span>
+        <span className="oa-step-has">
+          {step.video && <span className="msui-dot msui-sky" title={`Video: ${step.video.title}`} aria-hidden />}
+          {step.noVideo && <span className="msui-dot msui-rose" title={`No good video: ${step.noVideo}`} aria-hidden />}
+          {step.questions.length > 0 && (
+            <span className="msui-dot msui-peach" title={`${step.questions.length} questions`} aria-hidden />
+          )}
+          <span className="oa-visually-hidden">
+            {step.video ? "Has a video. " : step.noVideo ? "No good video. " : ""}
+            {step.questions.length ? `${step.questions.length} questions.` : ""}
+          </span>
         </span>
         <span className="msui-num oa-muted oa-step-min">{step.minutes} min</span>
       </Link>
@@ -99,6 +111,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
           <span style={{ width: `${(100 * done) / course.steps.length}%` }} />
         </div>
       </header>
+
+      <Content courseId={course.id} hasContent={course.steps.some((s) => s.video || s.noVideo)} onChange={reload} />
 
       {next.length > 0 && (
         <section className="oa-section" aria-labelledby="next-up">

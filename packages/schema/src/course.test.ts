@@ -24,7 +24,7 @@ const messages = (input: CourseInput) => {
 test("a valid graph parses, with defaults filled in", () => {
   const c = Course.parse(course([step("s01"), step("s02", ["s01"]), step("s03", ["s01", "s02"])]));
   assert.deepEqual(c.steps[2]?.prereqs, ["s01", "s02"]);
-  assert.deepEqual(c.steps[0]?.clips, []);
+  assert.deepEqual(c.steps[0]?.questions, []);
   assert.deepEqual(c.steps[0]?.syllabusTopics, []);
 });
 
@@ -46,9 +46,25 @@ test("duplicate step ids are rejected", () => {
   assert.deepEqual(messages(course([step("s01"), step("s01")])), ["duplicate step id s01"]);
 });
 
-test("a clip must end after it starts", () => {
-  const s = { ...step("s01"), clips: [{ videoId: "XI0K-HAxbO0", start: 90, end: 30, depth: 3 }] };
-  assert.ok(messages(course([s])).some((m) => /ends after it starts/.test(m)));
+test("a multiple-choice question needs exactly one right option", () => {
+  const q = (correct: boolean[]) => ({
+    id: "s01q1",
+    kind: "mcq" as const,
+    prompt: "Which assignment does a clocked always block use?",
+    options: correct.map((c, i) => ({ text: `option ${i}`, correct: c, why: "because of the clock" })),
+  });
+  assert.deepEqual(messages(course([{ ...step("s01"), questions: [q([true, false, false])] }])), []);
+  assert.ok(
+    messages(course([{ ...step("s01"), questions: [q([true, true, false])] }])).some((m) =>
+      /exactly one right option/.test(m),
+    ),
+  );
+});
+
+test("a picked video needs a real id and a depth from 1 to 5", () => {
+  const video = { videoId: "XI0K-HAxbO0", title: "Blocking vs non-blocking", durationSec: 224, depth: 4 };
+  assert.deepEqual(messages(course([{ ...step("s01"), video }])), []);
+  assert.ok(messages(course([{ ...step("s01"), video: { ...video, depth: 7 } }])).length > 0);
 });
 
 test("a long chain has no false cycles", () => {

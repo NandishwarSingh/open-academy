@@ -3,7 +3,17 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createLogger, loadKeys } from "@open-academy/config";
 import { openDatabase } from "@open-academy/db";
-import { courseBuildJob, createAsk, JobRunner, pdfText, UsageGate } from "@open-academy/engine";
+import {
+  courseBuildJob,
+  coursePracticeJob,
+  courseVideosJob,
+  createAsk,
+  JobRunner,
+  pdfText,
+  TranscriptStore,
+  UsageGate,
+  VideoSearch,
+} from "@open-academy/engine";
 import { CourseStore } from "@open-academy/store";
 import { createApp } from "./app.ts";
 import { localAddresses } from "./guard.ts";
@@ -25,7 +35,16 @@ const gate = new UsageGate();
 const db = openDatabase(join(dataDir, "open-academy.db"));
 const runner = new JobRunner(db, { gate, redact: keys.redact });
 const store = new CourseStore(join(dataDir, "courses"), { redact: keys.redact });
-runner.register(courseBuildJob({ ask: createAsk({ gate }), store, pdfText }));
+const ask = createAsk({ gate });
+// YouTube searches from this machine stay paced (A9); transcripts come through Apify across my accounts (A11).
+const search = new VideoSearch({ dir: join(dataDir, "cache", "search") });
+const tokens = (["APIFY_TOKEN", "APIFY_TOKEN_2", "APIFY_TOKEN_3", "APIFY_TOKEN_4"] as const).flatMap(
+  (k) => keys.get(k) ?? [],
+);
+const transcripts = new TranscriptStore({ dir: join(dataDir, "cache", "transcripts"), tokens });
+runner.register(courseBuildJob({ ask, store, pdfText }));
+runner.register(courseVideosJob({ ask, store, search, transcripts }));
+runner.register(coursePracticeJob({ ask, store, transcripts }));
 const recovered = runner.recover();
 
 const webRoot = join(import.meta.dirname, "..", "..", "web", "dist");

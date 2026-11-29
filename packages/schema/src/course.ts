@@ -1,19 +1,62 @@
 import { z } from "zod";
 import { CourseId, StepId, VideoId } from "./ids.ts";
 
-/** A stretch of one video that teaches (part of) a step. */
-export const Clip = z
-  .object({
-    videoId: VideoId,
-    start: z.number().min(0),
-    end: z.number().positive(),
-    /** 1 = mentions it, 3 = explains it with an example, 5 = examples, pitfalls and output. */
-    depth: z.number().int().min(1).max(5),
-    covers: z.array(z.string()).default([]),
-    note: z.string().optional(),
-  })
-  .refine((c) => c.end > c.start, { message: "a clip ends after it starts", path: ["end"] });
-export type Clip = z.infer<typeof Clip>;
+/** The video picked for a step, after its transcript was read (F5). */
+export const PickedVideo = z.object({
+  videoId: VideoId,
+  title: z.string().max(300),
+  channel: z.string().max(200).default(""),
+  durationSec: z.number().int().min(0),
+  /** The language it's spoken in, as its transcript says ("English", "Hindi"). */
+  language: z.string().max(40).default("English"),
+  /** 1 = mentions it, 3 = explains it with an example, 5 = examples, pitfalls and worked problems. */
+  depth: z.number().int().min(1).max(5),
+  covers: z.array(z.string().max(200)).max(12).default([]),
+  /** Why this one, in a sentence. */
+  note: z.string().max(600).default(""),
+});
+export type PickedVideo = z.infer<typeof PickedVideo>;
+
+const QuestionBase = {
+  /** "s03q2": step s03, question 2. */
+  id: z.string().regex(/^s\d{2,3}q\d{1,2}$/, "question ids look like s03q2"),
+  prompt: z.string().min(5).max(2000),
+  /** The second in the step's video where the answer is taught, when there's a video. */
+  at: z.number().min(0).optional(),
+};
+
+export const Question = z.discriminatedUnion("kind", [
+  z
+    .object({
+      ...QuestionBase,
+      kind: z.literal("mcq"),
+      options: z
+        .array(z.object({ text: z.string().min(1).max(500), correct: z.boolean(), why: z.string().min(3).max(600) }))
+        .min(3)
+        .max(6),
+    })
+    .refine((q) => q.options.filter((o) => o.correct).length === 1, {
+      message: "a multiple-choice question has exactly one right option",
+      path: ["options"],
+    }),
+  z.object({
+    ...QuestionBase,
+    kind: z.literal("numerical"),
+    answer: z.number(),
+    /** How far off still counts as right, in the answer's own unit. */
+    tolerance: z.number().min(0),
+    unit: z.string().max(40).optional(),
+    working: z.string().min(3).max(2000),
+  }),
+  z.object({
+    ...QuestionBase,
+    kind: z.literal("short"),
+    /** The points a full answer makes. */
+    rubric: z.array(z.string().min(3).max(400)).min(2).max(5),
+    model: z.string().min(3).max(2000),
+  }),
+]);
+export type Question = z.infer<typeof Question>;
 
 /** Where the course's structure comes from: a syllabus, a textbook, a well-known course, docs. */
 export const Source = z.object({
@@ -39,7 +82,11 @@ export const Step = z.object({
   /** How hard the step is for a learner at this point, 1 (easy) to 5 (hard). One input to its priority. */
   difficulty: z.number().int().min(1).max(5).optional(),
   searchQuery: z.string().optional(),
-  clips: z.array(Clip).default([]),
+  /** The video picked for this step, once the videos job has run. */
+  video: PickedVideo.optional(),
+  /** Why no video was good enough, when none was. */
+  noVideo: z.string().max(400).optional(),
+  questions: z.array(Question).default([]),
   /** Ids of the course's sources that put this step in the course, or in this place. */
   sources: z.array(z.string()).default([]),
 });

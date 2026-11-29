@@ -6,6 +6,8 @@ export * from "./intake/pdf.ts";
 export * from "./intake/syllabus.ts";
 export * from "./intake/topics.ts";
 export * from "./jobs/course-build.ts";
+export * from "./jobs/course-practice.ts";
+export * from "./jobs/course-videos.ts";
 export * from "./jobs.ts";
 export * from "./priority.ts";
 export * from "./usage.ts";

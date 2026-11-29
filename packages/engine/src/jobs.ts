@@ -14,6 +14,8 @@ export interface JobRow {
   output: unknown;
   error: string | null;
   resumeAt: string | null;
+  /** The job this one waits for, if any. */
+  after: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,6 +96,7 @@ const toJob = (r: Row): JobRow => ({
   output: r.output == null ? null : JSON.parse(r.output as string),
   error: (r.error as string | null) ?? null,
   resumeAt: (r.resume_at as string | null) ?? null,
+  after: (r.after_job as string | null) ?? null,
   createdAt: r.created_at as string,
   updatedAt: r.updated_at as string,
 });
@@ -151,15 +154,16 @@ export class JobRunner {
   }
 
   /** Adds a job to the queue and starts it when a slot is free. */
-  enqueue(kind: string, input: unknown, opts: { courseId?: string; id?: string } = {}): string {
+  /** `after` names a job that has to finish first; until it's done this one stays queued. */
+  enqueue(kind: string, input: unknown, opts: { courseId?: string; id?: string; after?: string } = {}): string {
     if (!this.#kinds.has(kind)) throw new Error(`no job kind ${kind}`);
     const id = opts.id ?? randomUUID();
     const at = this.#stamp();
     this.#db
       .prepare(
-        "INSERT INTO jobs (id, kind, course_id, input, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
+        "INSERT INTO jobs (id, kind, course_id, input, status, after_job, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
       )
-      .run(id, kind, opts.courseId ?? null, this.#json(input), at, at);
+      .run(id, kind, opts.courseId ?? null, this.#json(input), opts.after ?? null, at, at);
     this.#schedule();
     return id;
   }
@@ -174,15 +178,19 @@ export class JobRunner {
   }
 
   /** Recent jobs, newest first, optionally of one kind. */
-  list(opts: { kind?: string; limit?: number } = {}): JobRow[] {
-    const rows = (
-      opts.kind
-        ? this.#db
-            .prepare("SELECT * FROM jobs WHERE kind = ? ORDER BY created_at DESC, rowid DESC LIMIT ?")
-            .all(opts.kind, opts.limit ?? 20)
-        : this.#db.prepare("SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT ?").all(opts.limit ?? 20)
-    ) as Row[];
-    return rows.map(toJob);
+  list(opts: { kind?: string; courseId?: string; limit?: number } = {}): JobRow[] {
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (opts.kind) {
+      where.push("kind = ?");
+      args.push(opts.kind);
+    }
+    if (opts.courseId) {
+      where.push("course_id = ?");
+      args.push(opts.courseId);
+    }
+    const sql = `SELECT * FROM jobs ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, rowid DESC LIMIT ?`;
+    return (this.#db.prepare(sql).all(...args, opts.limit ?? 20) as Row[]).map(toJob);
   }
 
   /** Stops a running job at once (its stage's signal fires) or takes a queued one off the queue. */
@@ -299,7 +307,11 @@ export class JobRunner {
 
   #nextQueued(): string | undefined {
     const row = this.#db
-      .prepare("SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at, rowid LIMIT 1")
+      .prepare(
+        `SELECT id FROM jobs WHERE status = 'queued'
+           AND (after_job IS NULL OR after_job IN (SELECT id FROM jobs WHERE status = 'done'))
+         ORDER BY created_at, rowid LIMIT 1`,
+      )
       .get() as { id: string } | undefined;
     return row?.id;
   }
@@ -404,8 +416,26 @@ export class JobRunner {
           attempt,
           error: message,
         });
-        if (stopped) this.#setStatus(id, "stopped");
-        else this.#setStatus(id, "failed", { error: `${stage.name}: ${message}` });
+        if (stopped) {
+          this.#setStatus(id, "stopped");
+          return;
+        }
+        // A model call refused for my usage limit isn't a failure: wait for the reset and run the stage again.
+        const pause =
+          this.#gate?.check(this.#clock.now()) ??
+          (/hit your (weekly |session |usage |5-hour )?limit|rate limit|usage limit/i.test(message)
+            ? { until: new Date(this.#clock.now().getTime() + 30 * 60_000), reason: "a usage limit was hit" }
+            : null);
+        if (pause) {
+          const resumeAt = pause.until.toISOString();
+          this.#db
+            .prepare("UPDATE jobs SET status = 'paused', resume_at = ?, error = NULL, updated_at = ? WHERE id = ?")
+            .run(resumeAt, this.#stamp(), id);
+          this.#emit(id, { type: "status", status: "paused", resumeAt, reason: pause.reason });
+          this.#wakeAt(id, pause.until);
+          return;
+        }
+        this.#setStatus(id, "failed", { error: `${stage.name}: ${message}` });
         return;
       }
       this.#tx(() => {

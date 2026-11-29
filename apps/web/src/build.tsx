@@ -1,5 +1,5 @@
 import { Alert, Button, Skeleton } from "hosanna-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { Link, useRouter } from "./router.tsx";
 
@@ -40,11 +40,14 @@ export function useJob(jobId: string) {
     courseId: null,
   });
   const [tick, setTick] = useState(0);
+  const settled = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick reconnects after a resume
   useEffect(() => {
     const es = new EventSource(`/api/jobs/${jobId}/events`);
     const on = (raw: MessageEvent<string>) => {
       const e = JSON.parse(raw.data) as JobEvent;
+      const status = e.type === "snapshot" ? e.job.status : e.type === "status" ? e.status : null;
+      if (status) settled.current = ["done", "failed", "stopped"].includes(status);
       setState((s) => {
         if (e.type === "snapshot") {
           const open = e.attempts.filter((a) => !a.finishedAt).at(-1);
@@ -63,8 +66,17 @@ export function useJob(jobId: string) {
       });
     };
     for (const name of ["snapshot", "stage", "progress", "status"]) es.addEventListener(name, on as EventListener);
-    es.onerror = () => es.close();
-    return () => es.close();
+    // The stream ends when the job settles, and drops if the server restarts. Either way,
+    // look again in a few seconds; a settled job just sends its snapshot and ends again.
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    es.onerror = () => {
+      es.close();
+      if (!settled.current) retry = setTimeout(() => setTick((t) => t + 1), 3000);
+    };
+    return () => {
+      es.close();
+      clearTimeout(retry);
+    };
   }, [jobId, tick]);
   // The finished job's output names the course.
   useEffect(() => {
@@ -73,7 +85,13 @@ export function useJob(jobId: string) {
       setState((s) => ({ ...s, courseId: j.output?.courseId ?? null })),
     );
   }, [jobId, state.status, state.courseId]);
-  return { ...state, reconnect: () => setTick((t) => t + 1) };
+  return {
+    ...state,
+    reconnect: () => {
+      settled.current = false;
+      setTick((t) => t + 1);
+    },
+  };
 }
 
 function Elapsed() {

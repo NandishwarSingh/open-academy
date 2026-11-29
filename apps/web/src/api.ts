@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export interface CourseSummary {
   id: string;
@@ -21,7 +21,33 @@ export interface Step {
   syllabusTopics: string[];
   sources: string[];
   searchQuery?: string;
+  video?: {
+    videoId: string;
+    title: string;
+    channel: string;
+    durationSec: number;
+    language: string;
+    depth: number;
+    covers: string[];
+    note: string;
+  };
+  noVideo?: string;
+  questions: Question[];
 }
+
+export type Question =
+  | { id: string; kind: "mcq"; prompt: string; at?: number; options: { text: string; correct: boolean; why: string }[] }
+  | {
+      id: string;
+      kind: "numerical";
+      prompt: string;
+      at?: number;
+      answer: number;
+      tolerance: number;
+      unit?: string;
+      working: string;
+    }
+  | { id: string; kind: "short"; prompt: string; at?: number; rubric: string[]; model: string };
 
 export interface Course {
   id: string;
@@ -84,5 +110,7 @@ export function useResource<T>(path: string | null) {
       live = false;
     };
   }, [path, tick]);
-  return { ...state, reload: () => setTick((t) => t + 1) };
+  // Stable, so components can depend on it in effects without looping.
+  const reload = useCallback(() => setTick((t) => t + 1), []);
+  return { ...state, reload };
 }
