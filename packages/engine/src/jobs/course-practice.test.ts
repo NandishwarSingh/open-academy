@@ -160,6 +160,7 @@ test("a step whose video came after its questions gets them linked and is topped
       id: "xyz",
       title: "XYZ",
       source: "goal",
+      setup: "Clock on N11.",
       steps: [
         { id: "s01", title: "Moore", outcome: "Draw one.", minutes: 20, video, questions: fromOutcome },
         {
@@ -211,6 +212,12 @@ test("a step whose video came after its questions gets them linked and is topped
   assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
   const write = prompts.find((p) => p.purpose === "practice.write")?.prompt ?? "";
   assert.match(write, /WRITE 5 NEW QUESTIONS/);
+  assert.match(write, /THE STUDENT'S SETUP[^\n]*\nClock on N11/, "the writer knows my board");
+  assert.match(
+    prompts.find((p) => p.purpose === "practice.check")?.prompt ?? "",
+    /Clock on N11/,
+    "so does the checker",
+  );
   assert.ok(!write.includes("STEP s02"), "a step without a video isn't topped up");
   const locate = prompts.find((p) => p.purpose === "practice.locate")?.prompt ?? "";
   assert.ok(locate.includes("s01q5") && !locate.includes("s01q6"), "only the unlinked questions are located");

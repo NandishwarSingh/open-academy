@@ -65,6 +65,15 @@ export function timestamped(t: Transcript | undefined, max = 5000): string {
   return out.trim();
 }
 
+/**
+ * The student's own setup, which wins over a video's: a tutorial on another board puts its
+ * clock on E3, but on the Mimas A7 Mini it's N11, and the questions must say N11.
+ */
+const setupNote = (course: Course) =>
+  course.setup
+    ? `\n\nTHE STUDENT'S SETUP (true; where a video's board, pins or tools differ, the questions and answer keys follow this, not the video):\n${course.setup}`
+    : "";
+
 const RULES = `Write practice for each course step below: 5 or 6 questions per step, at the level a university exam on this subject asks, mixing:
 - mcq: 3 to 5 options, exactly one correct, and for every option a one-line "why" (why it's right, or the mistake that makes it wrong);
 - numerical, where the topic has numbers: the answer, a tolerance, the unit if any, and the working;
@@ -119,7 +128,7 @@ export function coursePracticeJob(deps: {
       model: "sonnet",
       schema: Written,
       signal,
-      prompt: `${RULES}${feedback ? `\n\n${feedback}` : ""}\n\nCOURSE: ${course.title}\n\n${blocks}`,
+      prompt: `${RULES}${feedback ? `\n\n${feedback}` : ""}${setupNote(course)}\n\nCOURSE: ${course.title}\n\n${blocks}`,
     });
     const out: Record<string, Question[]> = {};
     for (const s of r.value.steps) {
@@ -169,7 +178,7 @@ export function coursePracticeJob(deps: {
               model: "haiku",
               schema: Checked,
               signal: ctx.signal,
-              prompt: `Check each practice question below. Keep it only if its answer key is right, it's unambiguous, and a student who learned the step could answer it. For mcq, every "why" must be true. Give a short reason for anything you drop.\n\n${part
+              prompt: `Check each practice question below. Keep it only if its answer key is right, it's unambiguous, and a student who learned the step could answer it. For mcq, every "why" must be true. Give a short reason for anything you drop.${setupNote(course)}\n\n${part
                 .map((id) => {
                   const s = course.steps.find((x) => x.id === id);
                   return `STEP ${id}: ${s?.title}\nOUTCOME: ${s?.outcome}`;
