@@ -1,7 +1,7 @@
 import { Alert, Button, EmptyState, Skeleton } from "hosanna-ui";
 import { type CourseSummary, useResource } from "../api.ts";
 import { STAGES } from "../build.tsx";
-import { useRestore } from "../delete.tsx";
+import { usePurge, useRestore } from "../delete.tsx";
 import { Link, useRouter } from "../router.tsx";
 
 const from = { syllabus: "From a syllabus", goal: "From a goal", both: "From a syllabus and a goal" };
@@ -53,14 +53,16 @@ function Builds() {
 function Deleted() {
   const { data } = useResource<{ id: string; title: string; deletedAt: string }[]>("/api/courses/deleted");
   const restore = useRestore();
-  if (!data?.length) return null;
+  const { hidden, purge } = usePurge();
+  const rows = data?.filter((d) => !hidden.has(d.id)) ?? [];
+  if (!rows.length) return null;
   return (
     <section className="oa-section" aria-labelledby="deleted">
       <h2 id="deleted" className="msui-title3">
         Deleted
       </h2>
       <ul className="oa-rows">
-        {data.map((d) => (
+        {rows.map((d) => (
           <li key={d.id} className="oa-row">
             <div className="oa-row-main">
               <span className="oa-row-title oa-muted">{d.title}</span>
@@ -68,9 +70,14 @@ function Deleted() {
                 Deleted {new Date(d.deletedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
               </span>
             </div>
-            <Button size="sm" variant="secondary" onClick={() => restore(d.id)}>
-              Restore
-            </Button>
+            <div className="oa-row-actions">
+              <Button size="sm" variant="secondary" onClick={() => restore(d.id)}>
+                Restore
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => purge(d.id, d.title)}>
+                Delete permanently
+              </Button>
+            </div>
           </li>
         ))}
       </ul>

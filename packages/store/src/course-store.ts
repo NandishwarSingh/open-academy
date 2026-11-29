@@ -96,6 +96,15 @@ export class CourseStore {
     rmSync(join(this.root, id, "deleted.json"), { force: true });
   }
 
+  /**
+   * Erases a deleted course for good, every version. Only a course in the trash
+   * can be erased, so a course goes to Deleted first, with its own Undo.
+   */
+  purge(id: CourseId): void {
+    if (!existsSync(this.#trashed(id))) throw new Error(`no deleted course ${id}`);
+    rmSync(this.#trashed(id), { recursive: true, force: true });
+  }
+
   /** Deleted courses, most recently deleted first. */
   deleted(): { id: CourseId; title: string; deletedAt: string }[] {
     const dir = join(this.root, TRASH);

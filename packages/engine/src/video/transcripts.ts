@@ -17,8 +17,12 @@ export interface Transcript {
   fetchedAt: string;
 }
 
-/** Runs an Apify actor and returns its dataset items; injectable for tests. */
-export type RunActor = (token: string, actor: string, input: unknown) => Promise<{ status: number; items: unknown[] }>;
+/** Runs an Apify actor and returns its dataset items, or Apify's reason when it didn't; injectable for tests. */
+export type RunActor = (
+  token: string,
+  actor: string,
+  input: unknown,
+) => Promise<{ status: number; items: unknown[]; error?: string }>;
 
 export const runActor: RunActor = async (token, actor, input) => {
   const res = await fetch(`https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=240`, {
@@ -26,7 +30,12 @@ export const runActor: RunActor = async (token, actor, input) => {
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify(input),
   });
-  if (!res.ok) return { status: res.status, items: [] };
+  if (!res.ok) {
+    // Apify says why as {"error": {"type": "run-failed", "message": "..."}}; a failed run comes back as 400.
+    const body = (await res.json().catch(() => null)) as { error?: { type?: string; message?: string } } | null;
+    const error = [body?.error?.type, body?.error?.message].filter(Boolean).join(": ").slice(0, 300);
+    return { status: res.status, items: [], ...(error ? { error } : {}) };
+  }
   return { status: res.status, items: (await res.json()) as unknown[] };
 };
 
@@ -43,8 +52,10 @@ const entities = (t: string) =>
  * Transcripts through Apify (A11), so no caption request leaves this machine.
  * Each video is fetched once and cached as a file; a video with no transcript
  * is remembered for 30 days too, so it isn't paid for again. Each run starts
- * at the next account in turn, which spreads the load over all my accounts,
- * and when one is out of credit (402 or 403) the next one takes the run.
+ * at the next account in turn, which spreads the load over all my accounts.
+ * When a run doesn't succeed on one account, the next one takes it: out of
+ * credit (402 or 403), or the actor's run failing, which Apify answers with a
+ * 400 and which is usually the scraper's own service having a bad moment.
  */
 export class TranscriptStore {
   readonly #dir: string;
@@ -77,13 +88,14 @@ export class TranscriptStore {
     if (!this.#tokens.length)
       throw new Error("no Apify token: set APIFY_TOKEN or put it in ~/.config/open-academy/env");
     const input = { videoUrls: missing.map((id) => `https://www.youtube.com/watch?v=${id}`) };
-    let lastStatus = 0;
+    const refused: { status: number; error?: string }[] = [];
     for (let tried = 0; tried < this.#tokens.length; tried++) {
       const token = this.#tokens[(this.#next + tried) % this.#tokens.length] as string;
       const r = await this.#run(token, ACTOR, input);
-      lastStatus = r.status;
-      if (r.status === 402 || r.status === 403) continue; // that account is out of credit or blocked
-      if (r.status >= 300) throw new Error(`transcript actor answered HTTP ${r.status}`);
+      if (r.status >= 300) {
+        refused.push({ status: r.status, ...(r.error ? { error: r.error } : {}) });
+        continue;
+      }
       this.#next = (this.#next + tried + 1) % this.#tokens.length;
       for (const item of r.items as {
         id?: string;
@@ -113,8 +125,12 @@ export class TranscriptStore {
       for (const id of missing) if (!out.has(id)) writeFileSync(this.#emptyFile(id), new Date().toISOString());
       return out;
     }
+    const last = refused.at(-1);
+    const why = `last HTTP ${last?.status}${last?.error ? `, ${last.error}` : ""}`;
     throw new Error(
-      `every Apify account refused the run (last HTTP ${lastStatus}); they may all be out of credit this month`,
+      refused.every((r) => r.status === 402 || r.status === 403)
+        ? `every Apify account refused the run (${why}); they may all be out of credit this month`
+        : `the transcript actor failed on all ${refused.length} Apify accounts (${why}); try again in a few minutes`,
     );
   }
 

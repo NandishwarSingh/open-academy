@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Logger } from "@open-academy/config";
+import { forgetCourse } from "@open-academy/db";
 import { type JobEvent, type JobRunner, rankNext } from "@open-academy/engine";
 import { CourseId } from "@open-academy/schema";
 import type { CourseStore } from "@open-academy/store";
@@ -107,6 +108,21 @@ export function createApp(deps: AppDeps) {
     store.untrash(id);
     log?.("course.restored", { courseId: id });
     return c.json({ id, title: store.read(id).title });
+  });
+
+  // Deleting for good: only a course already in the trash, and with it everything kept about it
+  // (progress, answers, notes, its jobs), so a later course that gets the same id starts clean.
+  app.delete("/api/courses/deleted/:id", (c) => {
+    const id = c.req.param("id");
+    const store = deps.store;
+    const gone = CourseId.safeParse(id).success ? store?.deleted().find((d) => d.id === id) : undefined;
+    if (!store || !gone) return c.json({ error: "no such deleted course" }, 404);
+    // Its progress rows would be the live course's now; leave both alone.
+    if (store.exists(id)) return c.json({ error: "a course with this id exists again" }, 409);
+    const rows = deps.db ? forgetCourse(deps.db, id) : null;
+    store.purge(id);
+    log?.("course.purged", { courseId: id, ...(rows ?? {}) });
+    return c.json({ id, title: gone.title });
   });
 
   // New course: a syllabus PDF, a goal, or both, and my setup. Starts the course.build job.

@@ -75,6 +75,39 @@ test("when every account refuses, it says so", async (t) => {
   await assert.rejects(store.get(["XI0K-HAxbO0"]), /every Apify account refused the run \(last HTTP 402\)/);
 });
 
+test("a run that fails on one account goes to the next, instead of failing the whole stage", async (t) => {
+  // On 2026-11-29 one run's scraper got a 500 from its own service; Apify answered the run-sync call with 400.
+  const calls: string[] = [];
+  const run: RunActor = async (token, _actor, input) => {
+    calls.push(token);
+    if (token === "a") return { status: 400, items: [], error: "run-failed: Actor run did not succeed" };
+    const urls = (input as { videoUrls: string[] }).videoUrls;
+    return {
+      status: 201,
+      items: urls.map((u) => ({ id: u.slice(-11), language: "English", transcript: lines(["hi"]) })),
+    };
+  };
+  const store = new TranscriptStore({ dir: tmp(t), tokens: ["a", "b", "c"], runActor: run });
+  const got = await store.get(["XI0K-HAxbO0"]);
+  assert.deepEqual([...got.keys()], ["XI0K-HAxbO0"]);
+  assert.deepEqual(calls, ["a", "b"]);
+  calls.length = 0;
+  await store.get(["FirstVideo1"]);
+  assert.deepEqual(calls, ["c"], "the next run starts after the account that took it");
+});
+
+test("when the actor fails on every account, it says so and why", async (t) => {
+  const store = new TranscriptStore({
+    dir: tmp(t),
+    tokens: ["a", "b"],
+    runActor: async () => ({ status: 400, items: [], error: "run-failed: Actor run did not succeed" }),
+  });
+  await assert.rejects(
+    store.get(["XI0K-HAxbO0"]),
+    /the transcript actor failed on all 2 Apify accounts \(last HTTP 400, run-failed: Actor run did not succeed\)/,
+  );
+});
+
 test("windows group caption lines into about 45 seconds", () => {
   const tr: Transcript = {
     videoId: "XI0K-HAxbO0",

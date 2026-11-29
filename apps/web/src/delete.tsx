@@ -1,5 +1,5 @@
 import { Button, useToast } from "hosanna-ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { useRouter } from "./router.tsx";
 
@@ -8,6 +8,7 @@ export function useRestore() {
   const { go } = useRouter();
   const { toast } = useToast();
   return async (id: string) => {
+    cancelPurge(id);
     try {
       const c = await api<{ id: string; title: string }>(`/api/courses/${id}/restore`, { method: "POST" });
       go(`/courses/${c.id}`);
@@ -56,4 +57,83 @@ export function DeleteCourse({ courseId }: { courseId: string }) {
       </p>
     </section>
   );
+}
+
+/** How long Delete permanently waits, with Undo on screen, before anything is erased. */
+export const UNDO_MS = 8000;
+
+/**
+ * Courses being deleted for good: "waiting" while Undo can still stop it, then
+ * "gone" once the server has been asked. It lives outside any page, so moving
+ * around the app doesn't cancel or hurry a deletion.
+ */
+const purging = new Map<string, { state: "waiting" | "gone"; timer?: ReturnType<typeof setTimeout> }>();
+const listeners = new Set<() => void>();
+const changed = () => {
+  for (const l of listeners) l();
+};
+
+/** Stops a deletion that's still waiting; true if there was one to stop. */
+function cancelPurge(id: string): boolean {
+  const p = purging.get(id);
+  if (p?.state !== "waiting") return false;
+  clearTimeout(p.timer);
+  purging.delete(id);
+  changed();
+  return true;
+}
+
+// Closing the tab inside the Undo window still deletes, as the click asked.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    for (const [id, p] of purging) {
+      if (p.state !== "waiting") continue;
+      clearTimeout(p.timer);
+      void fetch(`/api/courses/deleted/${id}`, { method: "DELETE", keepalive: true });
+    }
+  });
+}
+
+/**
+ * Delete permanently, from Deleted. The row goes at once and a toast offers Undo;
+ * only when that runs out is the course erased, every version with my progress and notes.
+ */
+export function usePurge() {
+  const { toast } = useToast();
+  const [hidden, setHidden] = useState(() => new Set(purging.keys()));
+  useEffect(() => {
+    const update = () => setHidden(new Set(purging.keys()));
+    listeners.add(update);
+    update();
+    return () => {
+      listeners.delete(update);
+    };
+  }, []);
+  const purge = (id: string, title: string) => {
+    if (purging.has(id)) return;
+    const timer = setTimeout(async () => {
+      purging.set(id, { state: "gone" });
+      try {
+        await api(`/api/courses/deleted/${id}`, { method: "DELETE" });
+      } catch (e) {
+        purging.delete(id);
+        toast({ title: `Couldn't delete ${title}`, description: (e as Error).message, tone: "danger" });
+      }
+      changed();
+    }, UNDO_MS);
+    purging.set(id, { state: "waiting", timer });
+    changed();
+    toast({
+      title: `Deleting ${title} permanently`,
+      description: "Every version goes, with your progress and notes.",
+      duration: UNDO_MS,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          cancelPurge(id);
+        },
+      },
+    });
+  };
+  return { hidden, purge };
 }

@@ -186,3 +186,33 @@ test("deleting a course offers Undo, keeps it under Deleted, and Restore brings 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("Delete permanently hides the course at once, Undo stops it, and otherwise it's erased", async () => {
+  const { page, errors } = await open("/courses/verilog-basics");
+  await page.click("button::-p-text(Delete course)");
+  await page.waitForSelector("section[aria-labelledby=deleted] button::-p-text(Delete permanently)");
+
+  // Undo inside the window: nothing is erased, the row comes back.
+  await page.click("section[aria-labelledby=deleted] button::-p-text(Delete permanently)");
+  await page.waitForFunction(() => !document.querySelector("section[aria-labelledby=deleted]"));
+  // The Undo in this toast, not the one still showing from the first delete.
+  await page.evaluate(() => {
+    const toast = [...document.querySelectorAll(".hos-toast")].find((t) => t.textContent?.includes("permanently"));
+    const undo = toast?.querySelector<HTMLButtonElement>(".hos-toast__action");
+    if (!undo) throw new Error("no Undo on the Delete permanently toast");
+    undo.click();
+  });
+  await page.waitForSelector("section[aria-labelledby=deleted] button::-p-text(Delete permanently)");
+
+  // Let it run out: the course is erased, and stays gone after a reload.
+  await page.click("section[aria-labelledby=deleted] button::-p-text(Delete permanently)");
+  await page.waitForFunction(
+    async () => ((await (await fetch("/api/courses/deleted")).json()) as unknown[]).length === 0,
+    { timeout: 15000, polling: 500 },
+  );
+  await page.reload({ waitUntil: "networkidle2" });
+  assert.equal(await page.$("section[aria-labelledby=deleted]"), null);
+  assert.equal((await fetch(`${base}/api/courses/verilog-basics`)).status, 404);
+  assert.deepEqual(errors, []);
+  await page.close();
+});

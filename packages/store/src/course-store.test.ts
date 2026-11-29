@@ -142,3 +142,16 @@ test("a deleted course goes to the trash whole and comes back as it was", (t) =>
   assert.deepEqual(s.deleted(), []);
   assert.throws(() => s.untrash("verilog-basics"), /no deleted course/);
 });
+
+test("only a course in the trash can be erased, and then its id is free", (t) => {
+  const s = store(t);
+  s.write(course("s01"), { author: "me", message: "v1" });
+  assert.throws(() => s.purge("verilog-basics"), /no deleted course/);
+  assert.deepEqual(s.list(), ["verilog-basics"], "a live course is never erased");
+  s.trash("verilog-basics");
+  s.purge("verilog-basics");
+  assert.deepEqual(s.deleted(), []);
+  assert.equal(s.taken("verilog-basics"), false);
+  assert.throws(() => s.untrash("verilog-basics"), /no deleted course/);
+  assert.throws(() => s.purge("../escape"));
+});

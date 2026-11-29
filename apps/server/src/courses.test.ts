@@ -290,3 +290,47 @@ test("deleting a course trashes it with my progress kept, and restoring brings i
   assert.equal((await app.request("/api/courses/fsm-basics/restore", { method: "POST" })).status, 404);
   assert.equal((await app.request("/api/courses/nope", { method: "DELETE" })).status, 404);
 });
+
+test("deleting for good works only from the trash, and takes my progress and its jobs with it", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oa-purge-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = openDatabase(":memory:");
+  const store = new CourseStore(join(dir, "courses"));
+  const course = {
+    schemaVersion: 1 as const,
+    id: "fsm-basics",
+    title: "FSM basics",
+    source: "goal" as const,
+    steps: [{ id: "s01", title: "States", outcome: "Draw one.", minutes: 20 }],
+  };
+  store.write(course, { author: "me", message: "test" });
+  const runner = new JobRunner(db);
+  runner.register({ kind: "course.videos", stages: [{ name: "pick", run: async () => "ok" }] });
+  runner.register({ kind: "course.practice", stages: [{ name: "write", run: async () => "ok" }] });
+  const app = createApp({ runner, store, db });
+  await app.request("/api/courses/fsm-basics/steps/s01/progress", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "done" }),
+  });
+  await app.request("/api/courses/fsm-basics/approve", { method: "POST" });
+  await runner.idle();
+
+  // A live course can't be erased; it goes to Deleted first.
+  assert.equal((await app.request("/api/courses/deleted/fsm-basics", { method: "DELETE" })).status, 404);
+  assert.equal((await app.request("/api/courses/fsm-basics", { method: "DELETE" })).status, 200);
+  const purge = await app.request("/api/courses/deleted/fsm-basics", { method: "DELETE" });
+  assert.equal(purge.status, 200);
+  assert.deepEqual(await purge.json(), { id: "fsm-basics", title: "FSM basics" });
+  assert.deepEqual(await (await app.request("/api/courses/deleted")).json(), []);
+  assert.equal((await app.request("/api/courses/fsm-basics/restore", { method: "POST" })).status, 404);
+  assert.equal(store.taken("fsm-basics"), false, "the id is free again");
+  assert.deepEqual(await (await app.request("/api/jobs?courseId=fsm-basics")).json(), [], "its jobs went too");
+
+  // A new course under the same id starts clean, not with the old progress.
+  store.write(course, { author: "me", message: "again" });
+  const fresh = (await (await app.request("/api/courses/fsm-basics")).json()) as { progress: Record<string, string> };
+  assert.deepEqual(fresh.progress, {});
+  assert.equal((await app.request("/api/courses/deleted/nope", { method: "DELETE" })).status, 404);
+  assert.equal((await app.request("/api/courses/deleted/..", { method: "DELETE" })).status, 404);
+});
