@@ -87,6 +87,13 @@ test("a goal: research, architect, review, save; progress names each stage", asy
     ["intake", "research", "architect", "review", "save"],
   );
   assert.ok(events.some((e) => e.type === "progress" && /Found 5 sources/.test(e.message)));
+
+  // The same goal again makes a second course; the first one is left alone.
+  const again = runner.enqueue("course.build", { goal: "Verilog on my FPGA" });
+  await runner.idle();
+  assert.equal((runner.get(again)?.output as CourseBuildOutput).courseId, "verilog-2");
+  assert.equal(store.history("verilog").length, 1);
+  assert.equal(store.read("verilog-2").id, "verilog-2");
 });
 
 test("a syllabus: no research, and every topic must be taught", async (t) => {

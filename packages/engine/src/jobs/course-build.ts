@@ -110,14 +110,21 @@ export function courseBuildJob(deps: { ask: Ask; store: CourseStore; pdfText: (f
         run: async (prev) => {
           const { course, rounds } = prev as { course: Course; rounds: CourseBuildOutput["rounds"] };
           const last = rounds.at(-1);
-          const v = deps.store.write(course, {
-            author: "agent:architect",
-            message: last?.pass
-              ? `built and passed review in round ${last.round}`
-              : "built; review didn't pass in 3 rounds",
-          });
+          // A new course is always a new course: when its id is taken it gets a number, so it never
+          // lands on another course as its next version, under that course's progress and notes.
+          let id = course.id;
+          for (let n = 2; deps.store.exists(id); n++) id = `${course.id}-${n}`;
+          const v = deps.store.write(
+            { ...course, id },
+            {
+              author: "agent:architect",
+              message: last?.pass
+                ? `built and passed review in round ${last.round}`
+                : "built; review didn't pass in 3 rounds",
+            },
+          );
           const out: CourseBuildOutput = {
-            courseId: course.id,
+            courseId: id,
             title: course.title,
             version: v.n,
             steps: v.steps,
