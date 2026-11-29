@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { type Course, Question, type Step } from "@open-academy/schema";
 import type { CourseStore } from "@open-academy/store";
 import { z } from "zod";
@@ -80,6 +81,16 @@ const RULES = `Write practice for each course step below: 5 or 6 questions per s
 - short: a 2 to 5 point rubric and a model answer.
 Where the step has a video transcript, set "at" to the second (from the [Ns] marks) where the answer is taught, and keep to what the video and the outcome cover. Plain words, no trick questions.`;
 
+/**
+ * Options in an order that doesn't give the answer away: writers put the right one first
+ * nearly every time (152 of 171 on Cloud Computing). The order is fixed by the text, so a
+ * rerun gives the same one.
+ */
+export function shuffled<T extends { text: string }>(options: T[], seed: string): T[] {
+  const key = (o: T) => createHash("sha256").update(`${seed}|${o.text}`).digest("hex");
+  return [...options].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+}
+
 const linked = (s: Step) => s.questions.filter((q) => q.at !== undefined).length;
 
 /**
@@ -135,7 +146,11 @@ export function coursePracticeJob(deps: {
       const step = steps.find((x) => x.id === s.stepId);
       if (!step) continue;
       out[s.stepId] = s.questions.flatMap((q, i) => {
-        const parsed = Question.safeParse({ ...q, id: `${s.stepId}q${lastNumber(step) + i + 1}` });
+        const parsed = Question.safeParse({
+          ...q,
+          ...(q.kind === "mcq" ? { options: shuffled(q.options, q.prompt) } : {}),
+          id: `${s.stepId}q${lastNumber(step) + i + 1}`,
+        });
         return parsed.success ? [parsed.data] : [];
       });
     }

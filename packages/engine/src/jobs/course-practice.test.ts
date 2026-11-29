@@ -8,7 +8,7 @@ import { CourseStore } from "@open-academy/store";
 import type { Ask } from "../agents/ask.ts";
 import { JobRunner } from "../jobs.ts";
 import type { Transcript } from "../video/transcripts.ts";
-import { coursePracticeJob, timestamped } from "./course-practice.ts";
+import { coursePracticeJob, shuffled, timestamped } from "./course-practice.ts";
 
 const mcq = (n: number, at?: number) => ({
   kind: "mcq" as const,
@@ -250,4 +250,14 @@ test("a step whose video came after its questions gets them linked and is topped
     prompts.map((p) => p.purpose),
     ["practice.locate"],
   );
+});
+
+test("options are stored in an order that doesn't give the answer away, the same every time", () => {
+  const positions = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => {
+    const q = mcq(n);
+    return shuffled(q.options, q.prompt).findIndex((o) => o.correct);
+  });
+  assert.ok(new Set(positions).size > 1, `right answer always at ${positions[0]}`);
+  const q = mcq(1);
+  assert.deepEqual(shuffled(q.options, q.prompt), shuffled(q.options, q.prompt));
 });

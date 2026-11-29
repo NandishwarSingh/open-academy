@@ -131,7 +131,7 @@ test("the step plays its video, and notes, hint and answers save", async () => {
     },
   );
 
-  await page.click("[data-question=s01q1] label:nth-of-type(1)");
+  await page.click("[data-question=s01q1] label::-p-text(<=)");
   await page.click("[data-question=s01q1] button::-p-text(Check)");
   await page.waitForSelector("[data-question=s01q1].msui-mint");
   assert.match(await page.$eval("[data-question=s01q1]", (e) => e.textContent ?? ""), /Right\./);

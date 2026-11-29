@@ -1,7 +1,14 @@
 import { Alert, Button, EmptyState, Field, Input, Skeleton, Textarea } from "hosanna-ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type CourseView, type Question, type Step, type StepMarks, useResource } from "../api.ts";
 import { Link, useRouter } from "../router.tsx";
+
+/** A small string hash (FNV-1a), for a stable option order per question. */
+const hash = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+};
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -107,6 +114,17 @@ function QuestionCard({
   const [answer, setAnswer] = useState<unknown>(last?.answer ?? null);
   const [result, setResult] = useState<boolean | null>(last && last.score !== null ? last.score === 1 : null);
   const [shown, setShown] = useState(!!last && q.kind === "short");
+  // Courses written before options were shuffled have the right one first; show every
+  // question's options in a fixed mixed order, and answer with the option's own index.
+  const order = useMemo(
+    () =>
+      q.kind === "mcq"
+        ? q.options
+            .map((_, i) => i)
+            .sort((a, b) => hash(`${q.id}${q.options[a]?.text}`) - hash(`${q.id}${q.options[b]?.text}`))
+        : [],
+    [q],
+  );
   const [error, setError] = useState<string | null>(null);
   const submit = async (value: unknown) => {
     setError(null);
@@ -129,7 +147,8 @@ function QuestionCard({
       {q.kind === "mcq" && (
         <fieldset className="oa-q-options" disabled={result !== null}>
           <legend className="oa-visually-hidden">Choose one</legend>
-          {q.options.map((o, i) => {
+          {order.map((i) => {
+            const o = q.options[i] as (typeof q.options)[number];
             const chosen = answer === i;
             const reveal = result !== null && (chosen || o.correct);
             return (
