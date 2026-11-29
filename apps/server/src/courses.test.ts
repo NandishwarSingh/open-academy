@@ -236,3 +236,57 @@ test("answers are graded from the course's own key, kept, and marking a step don
   });
   assert.equal(bad.status, 400);
 });
+
+test("deleting a course trashes it with my progress kept, and restoring brings it all back", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oa-delete-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = openDatabase(":memory:");
+  const store = new CourseStore(join(dir, "courses"));
+  store.write(
+    {
+      schemaVersion: 1,
+      id: "fsm-basics",
+      title: "FSM basics",
+      source: "goal",
+      steps: [{ id: "s01", title: "States", outcome: "Draw one.", minutes: 20 }],
+    },
+    { author: "me", message: "test" },
+  );
+  const runner = new JobRunner(db);
+  let release: () => void = () => {};
+  const hold = new Promise<void>((r) => {
+    release = r;
+  });
+  runner.register({ kind: "course.videos", stages: [{ name: "pick", run: async () => hold }] });
+  runner.register({ kind: "course.practice", stages: [{ name: "write", run: async () => "ok" }] });
+  const app = createApp({ runner, store, db });
+  const json = (body: unknown) => ({
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  await app.request("/api/courses/fsm-basics/steps/s01/progress", json({ status: "done" }));
+
+  // Not while its videos are being made.
+  await app.request("/api/courses/fsm-basics/approve", { method: "POST" });
+  assert.equal((await app.request("/api/courses/fsm-basics", { method: "DELETE" })).status, 409);
+  release();
+  await runner.idle();
+
+  const del = await app.request("/api/courses/fsm-basics", { method: "DELETE" });
+  assert.equal(del.status, 200);
+  assert.deepEqual(await del.json(), { id: "fsm-basics", title: "FSM basics" });
+  assert.deepEqual(await (await app.request("/api/courses")).json(), []);
+  assert.equal((await app.request("/api/courses/fsm-basics")).status, 404);
+  const deleted = (await (await app.request("/api/courses/deleted")).json()) as { id: string; title: string }[];
+  assert.deepEqual(
+    deleted.map((d) => [d.id, d.title]),
+    [["fsm-basics", "FSM basics"]],
+  );
+
+  assert.equal((await app.request("/api/courses/fsm-basics/restore", { method: "POST" })).status, 200);
+  const back = (await (await app.request("/api/courses/fsm-basics")).json()) as { progress: Record<string, string> };
+  assert.deepEqual(back.progress, { s01: "done" }, "my progress came back with it");
+  assert.equal((await app.request("/api/courses/fsm-basics/restore", { method: "POST" })).status, 404);
+  assert.equal((await app.request("/api/courses/nope", { method: "DELETE" })).status, 404);
+});

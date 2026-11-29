@@ -162,3 +162,27 @@ test("marking a step done moves to the next step and shows on the course page", 
   assert.deepEqual(errors, []);
   await page.close();
 });
+
+test("deleting a course offers Undo, keeps it under Deleted, and Restore brings it back", async () => {
+  const { page, errors } = await open("/courses/verilog-basics");
+  await page.click("button::-p-text(Delete course)");
+  await page.waitForFunction(() => location.pathname === "/");
+  await page.waitForSelector("button::-p-text(Undo)");
+  await page.waitForSelector("section[aria-labelledby=deleted]");
+  const rows = await page.$$eval(".oa-row-title", (els) => els.map((e) => e.textContent));
+  assert.deepEqual(rows, ["Verilog basics"], "it's only under Deleted now");
+
+  // Undo from the toast opens the course again, with its progress.
+  await page.click("button::-p-text(Undo)");
+  await page.waitForFunction(() => location.pathname === "/courses/verilog-basics");
+  await page.waitForSelector(".oa-head");
+  assert.match(await page.$eval(".oa-head", (e) => e.textContent ?? ""), /1 done/);
+
+  // Delete again, and restore from the list.
+  await page.click("button::-p-text(Delete course)");
+  await page.waitForSelector("section[aria-labelledby=deleted] button::-p-text(Restore)");
+  await page.click("section[aria-labelledby=deleted] button::-p-text(Restore)");
+  await page.waitForFunction(() => location.pathname === "/courses/verilog-basics");
+  assert.deepEqual(errors, []);
+  await page.close();
+});

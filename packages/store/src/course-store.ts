@@ -8,11 +8,14 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { Course, type CourseId, CourseId as CourseIdSchema, type CourseInput } from "@open-academy/schema";
+
+const TRASH = ".trash";
 
 /** Who made a version: me in the editor, or one of the agents. */
 export type Author = "me" | `agent:${string}`;
@@ -39,6 +42,7 @@ interface Head {
  *   <root>/<courseId>/versions/000001.json.gz   full snapshot of each version
  *   <root>/<courseId>/versions.jsonl            one VersionInfo per line, in order
  *   <root>/<courseId>/head.json                 which version is current, and the redo stack
+ *   <root>/.trash/<courseId>/                   a deleted course, whole, until it's restored
  *
  * Undo moves the head to the current version's parent and remembers what it
  * left; redo goes back. Restoring version N writes N's content as a new
@@ -65,6 +69,49 @@ export class CourseStore {
 
   exists(id: CourseId): boolean {
     return existsSync(this.headFile(id));
+  }
+
+  /** In use by a course or by a deleted one, so a new course never takes a deleted one's id. */
+  taken(id: CourseId): boolean {
+    return this.exists(id) || existsSync(this.#trashed(id));
+  }
+
+  /**
+   * Deleting moves the whole course, every version, into the trash, so it can be
+   * restored as it was. Nothing is erased.
+   */
+  trash(id: CourseId): void {
+    if (!this.exists(id)) throw new Error(`no course ${id}`);
+    if (existsSync(this.#trashed(id))) throw new Error(`a deleted course ${id} is already in the trash`);
+    mkdirSync(join(this.root, TRASH), { recursive: true });
+    writeFileSync(join(this.root, id, "deleted.json"), JSON.stringify({ at: new Date().toISOString() }));
+    renameSync(join(this.root, id), this.#trashed(id));
+  }
+
+  /** Brings a deleted course back under its own id. */
+  untrash(id: CourseId): void {
+    if (!existsSync(this.#trashed(id))) throw new Error(`no deleted course ${id}`);
+    if (this.exists(id)) throw new Error(`a course ${id} already exists`);
+    renameSync(this.#trashed(id), join(this.root, id));
+    rmSync(join(this.root, id, "deleted.json"), { force: true });
+  }
+
+  /** Deleted courses, most recently deleted first. */
+  deleted(): { id: CourseId; title: string; deletedAt: string }[] {
+    const dir = join(this.root, TRASH);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "head.json")))
+      .map((d) => {
+        const at = (JSON.parse(readFileSync(join(dir, d.name, "deleted.json"), "utf8")) as { at: string }).at;
+        const trashed = new CourseStore(dir);
+        return { id: d.name, title: trashed.read(d.name).title, deletedAt: at };
+      })
+      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  }
+
+  #trashed(id: CourseId) {
+    return join(this.root, TRASH, CourseIdSchema.parse(id));
   }
 
   /** The current version of a course. */

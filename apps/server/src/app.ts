@@ -79,6 +79,36 @@ export function createApp(deps: AppDeps) {
     return c.json(list);
   });
 
+  // Deleted courses wait in the trash, whole, with my progress and notes kept, until restored.
+  app.get("/api/courses/deleted", (c) => c.json(deps.store?.deleted() ?? []));
+
+  app.delete("/api/courses/:id", (c) => {
+    const id = c.req.param("id");
+    if (!CourseId.safeParse(id).success || !deps.store?.exists(id)) return c.json({ error: "no such course" }, 404);
+    // A job still making its videos or practice would write it back.
+    const busy = runner
+      .list({ courseId: id, limit: 10 })
+      .some((j) => ["queued", "running", "paused"].includes(j.status));
+    if (busy)
+      return c.json({ error: "Its videos or practice are still being made. Wait for them, or stop them first." }, 409);
+    const title = deps.store.read(id).title;
+    deps.store.trash(id);
+    log?.("course.deleted", { courseId: id });
+    return c.json({ id, title });
+  });
+
+  app.post("/api/courses/:id/restore", (c) => {
+    const id = c.req.param("id");
+    const store = deps.store;
+    if (!CourseId.safeParse(id).success || !store?.deleted().some((d) => d.id === id)) {
+      return c.json({ error: "no such deleted course" }, 404);
+    }
+    if (store.exists(id)) return c.json({ error: "a course with this id exists again" }, 409);
+    store.untrash(id);
+    log?.("course.restored", { courseId: id });
+    return c.json({ id, title: store.read(id).title });
+  });
+
   // New course: a syllabus PDF, a goal, or both, and my setup. Starts the course.build job.
   const MAX_PDF = 10 * 1024 * 1024;
   app.post(

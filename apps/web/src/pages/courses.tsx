@@ -1,6 +1,7 @@
 import { Alert, Button, EmptyState, Skeleton } from "hosanna-ui";
 import { type CourseSummary, useResource } from "../api.ts";
 import { STAGES } from "../build.tsx";
+import { useRestore } from "../delete.tsx";
 import { Link, useRouter } from "../router.tsx";
 
 const from = { syllabus: "From a syllabus", goal: "From a goal", both: "From a syllabus and a goal" };
@@ -41,6 +42,35 @@ function Builds() {
               </div>
               <span className={`msui-dot ${j.status === "failed" ? "msui-rose" : "msui-aqua oa-pulse"}`} aria-hidden />
             </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Deleted courses, each a click from coming back. */
+function Deleted() {
+  const { data } = useResource<{ id: string; title: string; deletedAt: string }[]>("/api/courses/deleted");
+  const restore = useRestore();
+  if (!data?.length) return null;
+  return (
+    <section className="oa-section" aria-labelledby="deleted">
+      <h2 id="deleted" className="msui-title3">
+        Deleted
+      </h2>
+      <ul className="oa-rows">
+        {data.map((d) => (
+          <li key={d.id} className="oa-row">
+            <div className="oa-row-main">
+              <span className="oa-row-title oa-muted">{d.title}</span>
+              <span className="oa-muted msui-small">
+                Deleted {new Date(d.deletedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+              </span>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => restore(d.id)}>
+              Restore
+            </Button>
           </li>
         ))}
       </ul>
@@ -117,6 +147,7 @@ export function CoursesPage() {
           ))}
         </ul>
       )}
+      <Deleted />
     </section>
   );
 }

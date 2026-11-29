@@ -121,3 +121,24 @@ test("20 edits then 20 undos give back the original", (t) => {
   assert.equal(titles(s.read("verilog-basics")), "s01");
   assert.equal(s.undo("verilog-basics"), null);
 });
+
+test("a deleted course goes to the trash whole and comes back as it was", (t) => {
+  const s = store(t);
+  s.write(course("s01"), { author: "agent:architect", message: "first draft" });
+  s.write(course("s01", "s02"), { author: "me", message: "add s02" });
+  s.trash("verilog-basics");
+  assert.deepEqual(s.list(), []);
+  assert.equal(s.exists("verilog-basics"), false);
+  assert.equal(s.taken("verilog-basics"), true, "its id stays taken while it's in the trash");
+  assert.deepEqual(
+    s.deleted().map((d) => [d.id, d.title]),
+    [["verilog-basics", "Verilog basics"]],
+  );
+  assert.throws(() => s.trash("verilog-basics"), /no course/);
+  s.untrash("verilog-basics");
+  assert.deepEqual(s.list(), ["verilog-basics"]);
+  assert.equal(titles(s.read("verilog-basics")), "s01,s02");
+  assert.equal(s.history("verilog-basics").length, 2, "every version came back");
+  assert.deepEqual(s.deleted(), []);
+  assert.throws(() => s.untrash("verilog-basics"), /no deleted course/);
+});

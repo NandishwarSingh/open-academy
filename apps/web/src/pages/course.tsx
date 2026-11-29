@@ -1,6 +1,7 @@
 import { Alert, Button, Skeleton } from "hosanna-ui";
 import { type CourseView, type Step, type StepStatus, useResource } from "../api.ts";
 import { Content } from "../content.tsx";
+import { DeleteCourse } from "../delete.tsx";
 import { Link } from "../router.tsx";
 
 const dot: Record<StepStatus, string> = { done: "msui-mint", doing: "msui-lilac", todo: "", skipped: "" };
@@ -160,6 +161,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
           </div>
         ))}
       </section>
+
+      <DeleteCourse courseId={course.id} />
     </section>
   );
 }

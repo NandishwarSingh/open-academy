@@ -520,3 +520,10 @@ h3 {
 .oa-done {
   padding-top: var(--msui-space-2);
 }
+
+/* Delete sits at the end of the course page, quiet, with where the course goes. */
+.oa-delete {
+  gap: var(--msui-space-2);
+  padding-top: var(--msui-space-5);
+  border-top: 1px solid var(--msui-hairline);
+}

@@ -113,7 +113,7 @@ export function courseBuildJob(deps: { ask: Ask; store: CourseStore; pdfText: (f
           // A new course is always a new course: when its id is taken it gets a number, so it never
           // lands on another course as its next version, under that course's progress and notes.
           let id = course.id;
-          for (let n = 2; deps.store.exists(id); n++) id = `${course.id}-${n}`;
+          for (let n = 2; deps.store.taken(id); n++) id = `${course.id}-${n}`;
           const v = deps.store.write(
             { ...course, id },
             {
