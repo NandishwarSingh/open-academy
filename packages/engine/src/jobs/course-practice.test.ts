@@ -139,7 +139,7 @@ test("timestamped marks the transcript about every 30 seconds", () => {
   assert.equal(timestamped(t), "[0s] at 0 at 10 \n[31s] at 31 \n[70s] at 70");
 });
 
-test("questions written before a step had its video get linked to it, keeping their ids", async (t) => {
+test("a step whose video came after its questions gets them linked and is topped up from the video", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "oa-practice-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const store = new CourseStore(join(dir, "c"));
@@ -153,7 +153,7 @@ test("questions written before a step had its video get linked to it, keeping th
     covers: [],
     note: "",
   };
-  const written = [1, 2, 3, 4, 5].map((n) => ({ ...mcq(n), id: `s01q${n}` }));
+  const fromOutcome = [1, 2, 3, 4, 5].map((n) => ({ ...mcq(n), id: `s01q${n}` }));
   store.write(
     {
       schemaVersion: 1,
@@ -161,13 +161,13 @@ test("questions written before a step had its video get linked to it, keeping th
       title: "XYZ",
       source: "goal",
       steps: [
-        { id: "s01", title: "Moore", outcome: "Draw one.", minutes: 20, video, questions: written },
+        { id: "s01", title: "Moore", outcome: "Draw one.", minutes: 20, video, questions: fromOutcome },
         {
           id: "s02",
           title: "No video",
           outcome: "Do it.",
           minutes: 20,
-          questions: written.map((q) => ({ ...q, id: q.id.replace("s01", "s02") })),
+          questions: fromOutcome.map((q) => ({ ...q, id: q.id.replace("s01", "s02") })),
         },
       ],
     },
@@ -184,23 +184,23 @@ test("questions written before a step had its video get linked to it, keeping th
       { start: 60, end: 300, text: "Now an example." },
     ],
   };
-  const purposes: string[] = [];
-  const ask = (async (opts: { purpose: string }) => {
-    purposes.push(opts.purpose);
-    return {
-      value: {
-        places: [
-          { id: "s01q1", at: 12.6 },
-          { id: "s01q2", at: null },
-          { id: "s01q3", at: 9999 },
-          { id: "s09q9", at: 5 },
-        ],
-      },
-      usage: [],
-      ms: 1,
-      turns: 1,
-      trace: { toolUses: [], toolResults: [] },
-    };
+  const prompts: { purpose: string; prompt: string }[] = [];
+  const ask = (async (opts: { purpose: string; prompt: string }) => {
+    prompts.push(opts);
+    const value =
+      opts.purpose === "practice.write"
+        ? { steps: [{ stepId: "s01", questions: [mcq(6, 30), mcq(7, 70), mcq(8, 90), mcq(9, 120), mcq(10, 200)] }] }
+        : opts.purpose === "practice.check"
+          ? { verdicts: [] }
+          : {
+              places: [
+                { id: "s01q1", at: 12.6 },
+                { id: "s01q2", at: null },
+                { id: "s01q3", at: 9999 },
+                { id: "s09q9", at: 5 },
+              ],
+            };
+    return { value, usage: [], ms: 1, turns: 1, trace: { toolUses: [], toolResults: [] } };
   }) as unknown as Ask;
   const runner = new JobRunner(openDatabase(":memory:"));
   runner.register(
@@ -209,7 +209,11 @@ test("questions written before a step had its video get linked to it, keeping th
   const id = runner.enqueue("course.practice", { courseId: "xyz" });
   await runner.idle();
   assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
-  assert.deepEqual(purposes, ["practice.locate"], "nothing is rewritten, and only the step with a video is located");
+  const write = prompts.find((p) => p.purpose === "practice.write")?.prompt ?? "";
+  assert.match(write, /WRITE 5 NEW QUESTIONS/);
+  assert.ok(!write.includes("STEP s02"), "a step without a video isn't topped up");
+  const locate = prompts.find((p) => p.purpose === "practice.locate")?.prompt ?? "";
+  assert.ok(locate.includes("s01q5") && !locate.includes("s01q6"), "only the unlinked questions are located");
   const qs = store.read("xyz").steps[0]?.questions ?? [];
   assert.deepEqual(
     qs.map((q) => [q.id, q.at]),
@@ -219,15 +223,24 @@ test("questions written before a step had its video get linked to it, keeping th
       ["s01q3", undefined],
       ["s01q4", undefined],
       ["s01q5", undefined],
+      ["s01q6", 30],
+      ["s01q7", 70],
+      ["s01q8", 90],
+      ["s01q9", 120],
+      ["s01q10", 200],
     ],
-    "same ids; a second past the video's end, or a question it doesn't teach, gets no link",
+    "old ids kept, new ones numbered after them; a second past the video's end gets no link",
   );
 
-  // Run again: only the unlinked ones are asked about, and nothing new means no new version.
+  // Run again: it has 6 linked now, so nothing is written, and nothing new means no new version.
   const versions = store.history("xyz").length;
+  prompts.length = 0;
   const again = runner.enqueue("course.practice", { courseId: "xyz" });
   await runner.idle();
   assert.equal(runner.get(again)?.status, "done", runner.get(again)?.error ?? "");
   assert.equal(store.history("xyz").length, versions);
-  assert.deepEqual(purposes, ["practice.locate", "practice.locate"]);
+  assert.deepEqual(
+    prompts.map((p) => p.purpose),
+    ["practice.locate"],
+  );
 });

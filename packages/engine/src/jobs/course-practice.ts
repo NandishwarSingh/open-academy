@@ -71,11 +71,22 @@ const RULES = `Write practice for each course step below: 5 or 6 questions per s
 - short: a 2 to 5 point rubric and a model answer.
 Where the step has a video transcript, set "at" to the second (from the [Ns] marks) where the answer is taught, and keep to what the video and the outcome cover. Plain words, no trick questions.`;
 
+const linked = (s: Step) => s.questions.filter((q) => q.at !== undefined).length;
+
 /**
- * The practice job (G1): write questions for every step that has none, check
- * each with a second model, rewrite once for steps left with fewer than 5,
- * and save them with the course. Each question points to the second in the
- * step's video that teaches its answer, when there's a video.
+ * How many new questions a step needs: a full set when it has none, or enough for 5 that
+ * point into its video when the video was picked after its questions were written.
+ */
+const need = (s: Step) => (!s.questions.length ? 6 : s.video && linked(s) < 5 ? 5 - linked(s) : 0);
+
+/** New questions are numbered after the step's last one, so an answer never meets a different question. */
+const lastNumber = (s: Step) => Math.max(0, ...s.questions.map((q) => Number(q.id.split("q")[1]) || 0));
+
+/**
+ * The practice job (G1): write questions for every step that has none, and top up
+ * steps whose video came later; check each with a second model, rewrite once for
+ * steps left short, link every question to the second in the step's video that
+ * teaches its answer, and save them with the course.
  */
 export function coursePracticeJob(deps: {
   ask: Ask;
@@ -85,13 +96,22 @@ export function coursePracticeJob(deps: {
 }): JobKind {
   const batch = deps.batch ?? 4;
 
-  async function write(course: Course, steps: Step[], signal: AbortSignal, feedback = "") {
+  async function write(
+    course: Course,
+    steps: Step[],
+    signal: AbortSignal,
+    feedback = "",
+    counts: Record<string, number> = {},
+  ) {
     const ids = steps.flatMap((s) => (s.video ? [s.video.videoId] : []));
     const got = ids.length ? await deps.transcripts.get(ids) : new Map<string, Transcript>();
     const blocks = steps
       .map((s) => {
         const t = s.video ? got.get(s.video.videoId) : undefined;
-        return `STEP ${s.id}: ${s.title}\nOUTCOME: ${s.outcome}\n${t ? `VIDEO "${s.video?.title}" TRANSCRIPT:\n${timestamped(t, 8000)}` : "No video: write from the outcome."}`;
+        const topUp = s.questions.length
+          ? `WRITE ${counts[s.id] ?? need(s)} NEW QUESTIONS for this step, only about what this video teaches, each with "at". It already has questions from its outcome.\n`
+          : "";
+        return `STEP ${s.id}: ${s.title}\nOUTCOME: ${s.outcome}\n${topUp}${t ? `VIDEO "${s.video?.title}" TRANSCRIPT:\n${timestamped(t, 8000)}` : "No video: write from the outcome."}`;
       })
       .join("\n\n---\n\n");
     const r = await deps.ask({
@@ -103,9 +123,10 @@ export function coursePracticeJob(deps: {
     });
     const out: Record<string, Question[]> = {};
     for (const s of r.value.steps) {
-      if (!steps.some((x) => x.id === s.stepId)) continue;
+      const step = steps.find((x) => x.id === s.stepId);
+      if (!step) continue;
       out[s.stepId] = s.questions.flatMap((q, i) => {
-        const parsed = Question.safeParse({ ...q, id: `${s.stepId}q${i + 1}` });
+        const parsed = Question.safeParse({ ...q, id: `${s.stepId}q${lastNumber(step) + i + 1}` });
         return parsed.success ? [parsed.data] : [];
       });
     }
@@ -120,7 +141,7 @@ export function coursePracticeJob(deps: {
         run: async (input, ctx) => {
           const { courseId } = input as { courseId: string };
           const course = deps.store.read(courseId);
-          const todo = course.steps.filter((s) => !s.questions.length);
+          const todo = course.steps.filter((s) => need(s) > 0);
           const written: Record<string, Question[]> = {};
           for (let i = 0; i < todo.length; i += batch) {
             Object.assign(written, await write(course, todo.slice(i, i + batch), ctx.signal));
@@ -163,18 +184,24 @@ export function coursePracticeJob(deps: {
               total: stepIds.length,
             });
           }
-          // One rewrite for steps left with fewer than 5 good questions.
-          const short = course.steps.filter((s) => (kept[s.id]?.length ?? 0) < 5 && s.id in written);
+          // One rewrite for steps left short: a new step under 5 good questions, a top-up under what it needed.
+          const cap = (s: Step) => (s.questions.length ? need(s) : 6);
+          const short = course.steps.filter((s) => s.id in written && (kept[s.id]?.length ?? 0) < Math.min(5, cap(s)));
           for (let i = 0; i < short.length; i += batch) {
+            const part = short.slice(i, i + batch);
             const again = await write(
               course,
-              short.slice(i, i + batch),
+              part,
               ctx.signal,
               "Some questions were dropped for wrong keys or ambiguity last time; be careful with the answers.",
+              Object.fromEntries(part.map((s) => [s.id, cap(s) - (kept[s.id]?.length ?? 0)])),
             );
-            for (const s of short.slice(i, i + batch)) {
-              const extra = (again[s.id] ?? []).slice(0, 6 - (kept[s.id]?.length ?? 0));
-              kept[s.id] = [...(kept[s.id] ?? []), ...extra].map((q, k) => ({ ...q, id: `${s.id}q${k + 1}` }));
+            for (const s of part) {
+              const extra = (again[s.id] ?? []).slice(0, cap(s) - (kept[s.id]?.length ?? 0));
+              kept[s.id] = [...(kept[s.id] ?? []), ...extra].map((q, k) => ({
+                ...q,
+                id: `${s.id}q${lastNumber(s) + k + 1}`,
+              }));
             }
           }
           return { courseId, kept };
@@ -188,8 +215,7 @@ export function coursePracticeJob(deps: {
         run: async (prev, ctx) => {
           const { courseId, kept } = prev as { courseId: string; kept: Record<string, Question[]> };
           const course = deps.store.read(courseId);
-          const unlinked = (s: Step) =>
-            (kept[s.id]?.length ? (kept[s.id] as Question[]) : s.questions).filter((q) => q.at === undefined);
+          const unlinked = (s: Step) => [...s.questions, ...(kept[s.id] ?? [])].filter((q) => q.at === undefined);
           const todo = course.steps.filter((s) => s.video && unlinked(s).length);
           const located: Record<string, Record<string, number>> = {};
           for (const [i, s] of todo.entries()) {
@@ -243,7 +269,7 @@ export function coursePracticeJob(deps: {
           const next = {
             ...course,
             steps: course.steps.map((s) => {
-              const questions = kept[s.id]?.length ? (kept[s.id] as Question[]) : s.questions;
+              const questions = [...s.questions, ...(kept[s.id] ?? [])];
               const at = located[s.id] ?? {};
               return { ...s, questions: questions.map((q) => (at[q.id] !== undefined ? { ...q, at: at[q.id] } : q)) };
             }),
