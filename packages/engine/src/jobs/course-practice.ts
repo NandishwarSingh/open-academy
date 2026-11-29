@@ -91,7 +91,7 @@ export function coursePracticeJob(deps: {
     const blocks = steps
       .map((s) => {
         const t = s.video ? got.get(s.video.videoId) : undefined;
-        return `STEP ${s.id}: ${s.title}\nOUTCOME: ${s.outcome}\n${t ? `VIDEO "${s.video?.title}" TRANSCRIPT:\n${timestamped(t)}` : "No video: write from the outcome."}`;
+        return `STEP ${s.id}: ${s.title}\nOUTCOME: ${s.outcome}\n${t ? `VIDEO "${s.video?.title}" TRANSCRIPT:\n${timestamped(t, 8000)}` : "No video: write from the outcome."}`;
       })
       .join("\n\n---\n\n");
     const r = await deps.ask({
@@ -181,32 +181,32 @@ export function coursePracticeJob(deps: {
         },
       },
       {
-        // Questions written before the step had a video (from its outcome alone) get linked
-        // to the video now, keeping their ids so earlier answers still match them.
+        // Any question on a step with a video that doesn't point into it yet: written before the
+        // step had its video, or about a part of the video the writer didn't see. They keep
+        // their ids, so earlier answers still match them.
         name: "locate",
         run: async (prev, ctx) => {
           const { courseId, kept } = prev as { courseId: string; kept: Record<string, Question[]> };
           const course = deps.store.read(courseId);
-          const todo = course.steps.filter(
-            (s) => s.video && !(s.id in kept) && s.questions.length && s.questions.every((q) => q.at === undefined),
-          );
+          const unlinked = (s: Step) =>
+            (kept[s.id]?.length ? (kept[s.id] as Question[]) : s.questions).filter((q) => q.at === undefined);
+          const todo = course.steps.filter((s) => s.video && unlinked(s).length);
           const located: Record<string, Record<string, number>> = {};
           for (const [i, s] of todo.entries()) {
             const t = s.video ? (await deps.transcripts.get([s.video.videoId])).get(s.video.videoId) : undefined;
             if (!t) continue;
+            const questions = unlinked(s);
             const r = await deps.ask({
               purpose: "practice.locate",
               model: "haiku",
               schema: Located,
               signal: ctx.signal,
-              prompt: `For each practice question below, find the second in this video's transcript (from the [Ns] marks) where its answer is taught. Use null when the video doesn't teach it.\n\nVIDEO "${s.video?.title}" TRANSCRIPT:\n${timestamped(t, 12000)}\n\nQUESTIONS:\n${JSON.stringify(s.questions.map((q) => ({ id: q.id, prompt: q.prompt })))}`,
+              prompt: `For each practice question below, find the second in this video's transcript (from the [Ns] marks) where its answer is taught. Use null when the video doesn't teach it.\n\nVIDEO "${s.video?.title}" TRANSCRIPT:\n${timestamped(t, 30000)}\n\nQUESTIONS:\n${JSON.stringify(questions.map((q) => ({ id: q.id, prompt: q.prompt })))}`,
             });
             const end = t.segments.at(-1)?.end ?? Number.POSITIVE_INFINITY;
             located[s.id] = Object.fromEntries(
               r.value.places.flatMap((p) =>
-                p.at !== null && p.at <= end && s.questions.some((q) => q.id === p.id)
-                  ? [[p.id, Math.floor(p.at)]]
-                  : [],
+                p.at !== null && p.at <= end && questions.some((q) => q.id === p.id) ? [[p.id, Math.floor(p.at)]] : [],
               ),
             );
             ctx.progress({ message: `Linked ${i + 1} of ${todo.length} steps`, done: i + 1, total: todo.length });
@@ -227,13 +227,25 @@ export function coursePracticeJob(deps: {
             located?: Record<string, Record<string, number>>;
           };
           const course = deps.store.read(courseId);
+          if (
+            !Object.values(kept).some((q) => q.length) &&
+            !Object.values(located).some((at) => Object.keys(at).length)
+          ) {
+            // Nothing new: no version that only repeats the last one.
+            const questions = course.steps.reduce((n, s) => n + s.questions.length, 0);
+            return {
+              courseId,
+              version: deps.store.head(courseId),
+              questions,
+              stepsWithFive: course.steps.filter((s) => s.questions.length >= 5).length,
+            };
+          }
           const next = {
             ...course,
             steps: course.steps.map((s) => {
-              if (kept[s.id]?.length) return { ...s, questions: kept[s.id] as Question[] };
-              const at = located[s.id];
-              if (!at) return s;
-              return { ...s, questions: s.questions.map((q) => (at[q.id] !== undefined ? { ...q, at: at[q.id] } : q)) };
+              const questions = kept[s.id]?.length ? (kept[s.id] as Question[]) : s.questions;
+              const at = located[s.id] ?? {};
+              return { ...s, questions: questions.map((q) => (at[q.id] !== undefined ? { ...q, at: at[q.id] } : q)) };
             }),
           };
           const total = next.steps.reduce((n, s) => n + s.questions.length, 0);

@@ -222,4 +222,12 @@ test("questions written before a step had its video get linked to it, keeping th
     ],
     "same ids; a second past the video's end, or a question it doesn't teach, gets no link",
   );
+
+  // Run again: only the unlinked ones are asked about, and nothing new means no new version.
+  const versions = store.history("xyz").length;
+  const again = runner.enqueue("course.practice", { courseId: "xyz" });
+  await runner.idle();
+  assert.equal(runner.get(again)?.status, "done", runner.get(again)?.error ?? "");
+  assert.equal(store.history("xyz").length, versions);
+  assert.deepEqual(purposes, ["practice.locate", "practice.locate"]);
 });
