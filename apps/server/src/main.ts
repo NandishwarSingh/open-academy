@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { createLogger, loadKeys } from "@open-academy/config";
 import { openDatabase } from "@open-academy/db";
 import { JobRunner, UsageGate } from "@open-academy/engine";
+import { CourseStore } from "@open-academy/store";
 import { createApp } from "./app.ts";
 import { localAddresses } from "./guard.ts";
 
@@ -21,10 +22,13 @@ log("keys.loaded", { names: keys.present() });
 
 // Agent calls feed the gate their rate-limit status; jobs pause before my limit and resume at the reset.
 const gate = new UsageGate();
-const runner = new JobRunner(openDatabase(join(dataDir, "open-academy.db")), { gate, redact: keys.redact });
+const db = openDatabase(join(dataDir, "open-academy.db"));
+const runner = new JobRunner(db, { gate, redact: keys.redact });
+const store = new CourseStore(join(dataDir, "courses"), { redact: keys.redact });
 const recovered = runner.recover();
 
-const app = createApp({ runner, log, access: localAddresses(port, devOrigins) });
+const webRoot = join(import.meta.dirname, "..", "..", "web", "dist");
+const app = createApp({ runner, store, db, webRoot, log, access: localAddresses(port, devOrigins) });
 serve({ fetch: app.fetch, hostname, port }, (info) => {
   log("listening", { url: `http://${hostname}:${info.port}`, resumedJobs: recovered.length });
 });

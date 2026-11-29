@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning src/main.ts",
     "typecheck": "tsc -p .",
-    "test": "node --no-warnings=ExperimentalWarning --test --test-timeout=30000 \"src/**/*.test.ts\""
+    "test": "node --no-warnings=ExperimentalWarning --test --test-timeout=30000 \"src/**/*.test.ts\"",
+    "dev": "node --no-warnings=ExperimentalWarning --watch src/main.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.8",

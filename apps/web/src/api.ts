@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react";
+
+export interface CourseSummary {
+  id: string;
+  title: string;
+  source: "goal" | "syllabus" | "both";
+  steps: number;
+  done: number;
+  version: number;
+  next: { id: string; title: string } | null;
+}
+
+export interface Step {
+  id: string;
+  title: string;
+  outcome: string;
+  module?: number;
+  minutes: number;
+  prereqs: string[];
+  syllabusTopics: string[];
+  sources: string[];
+  searchQuery?: string;
+}
+
+export interface Course {
+  id: string;
+  title: string;
+  goal?: string;
+  setup?: string;
+  source: "goal" | "syllabus" | "both";
+  steps: Step[];
+  sources: { id: string; url: string; title: string; kind: string }[];
+}
+
+export type StepStatus = "todo" | "doing" | "done" | "skipped";
+export interface CourseView {
+  course: Course;
+  version: number;
+  progress: Record<string, StepStatus>;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  const body = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
+  if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+  return body as T;
+}
+
+/** Loads a resource for a page: data, the error if it failed, and a way to load it again. */
+export function useResource<T>(path: string | null) {
+  const [state, setState] = useState<{ data: T | null; error: Error | null; loading: boolean }>({
+    data: null,
+    error: null,
+    loading: true,
+  });
+  const [tick, setTick] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick is the reload signal
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    setState((s) => ({ ...s, loading: true, error: null }));
+    api<T>(path)
+      .then((data) => live && setState({ data, error: null, loading: false }))
+      .catch((error: Error) => live && setState({ data: null, error, loading: false }));
+    return () => {
+      live = false;
+    };
+  }, [path, tick]);
+  return { ...state, reload: () => setTick((t) => t + 1) };
+}

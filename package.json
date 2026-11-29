@@ -12,7 +12,9 @@
     "format": "biome format --write .",
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "pnpm -r test",
-    "check": "pnpm lint && pnpm typecheck && pnpm test"
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "start": "pnpm --filter @open-academy/web build && pnpm --filter @open-academy/server start",
+    "dev": "OPEN_ACADEMY_DEV_ORIGIN=http://127.0.0.1:5173 pnpm --parallel --filter @open-academy/server --filter @open-academy/web dev"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
