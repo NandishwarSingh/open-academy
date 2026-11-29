@@ -37,6 +37,7 @@ Rules for this file:
 - 2026-11-29: No clips (my call): each step gets the right whole video, judged by reading candidates' transcripts for coverage and depth, which was the original idea. Cutting a start and end out of a video saved scrubbing only in long lectures, and cost fragile cut points and more moving parts. F4 (finding the right minutes) is dropped, F5 picks whole videos, the player plays the video, and questions still point to the second in the video that teaches their answer. The schema's clips become one picked video per step in F5.
 - 2026-11-29: New estimates from what A, C and D really took (git history): A was estimated at 3 days and took about 3 h, much of it waiting out YouTube; C took about 30 min against 2.25 days, D about 50 min against 3. A backend step estimated at half a day took 4 to 16 min, about 10 on average. There's no UI data yet, so UI steps are put at three times that until K1 measures it. What's left comes to about 29 h of agent work. The limits now are my 5-hour usage windows (about 2 to 2.5 h of agent work each at this conversation's size), YouTube's 40-an-hour pace for real courses, and my own time on the steps that need me, most of all the week of real use in L.
 - 2026-11-29: What B1 and B2 changed (my answers and ranking): Hindi videos count as well as English (F1, and F3's whisper uses the multilingual model for them); v0.1 gets a priority for each step from difficulty, my professor's emphasis and PYQ frequency (K4), because deciding where to spend time ranked third; each step keeps my professor's hint next to my notes (G2); learning paths of courses join P (P1) for my hardware goal. Also my call: K3's list editing and E4's progress panel move to M; v0.1 shows a read-only roadmap and a line saying what's running.
+- 2026-11-29: The web app builds on hosanna-ui installed from GitHub (my call: publish it). It was already a public repo, NandishwarSingh/hosanna-ui; its built package is now committed with a CI check (eeb2bce), so `pnpm add "github:NandishwarSingh/hosanna-ui#path:packages/hosanna-ui"` works for CI and anyone who clones open-academy.
 - 2026-11-28: API keys already on the machine may be used (OpenRouter for embeddings, ElevenLabs for narration). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
@@ -63,7 +64,7 @@ The order since 2026-11-29: the app becomes usable first (K), I start studying w
 | A | Done 2026-11-29, gate holds: every spike has its result and a go or no-go below |
 | C | Done 2026-11-29, gate holds: CI green on cae1cfa, 57 tests |
 | D | D2, D3 and D5 done; D1 and D4 wait on my checks, and so does the gate (I rate both roadmaps) |
-| K | B1 and B2 done; B6 next, and K1 waits on my hosanna-ui decision |
+| K | B1 and B2 done; B6 next |
 | L | Not started |
 | M | Not started |
 | N | Not started |
