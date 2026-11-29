@@ -108,6 +108,7 @@ test("the architect has to cite at least 5 of the research sources, and only rea
       topics: [],
       prereqs: [],
       minutes: 30,
+      difficulty: 3,
       searchQuery: "q",
       sources: c,
     })),

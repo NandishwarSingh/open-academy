@@ -43,6 +43,7 @@ function graph(n: number, topics: string[], edit: (steps: ArchitectGraph["steps"
     topics: topics.filter((_, k) => k % n === i),
     prereqs: i ? [`s${String(i).padStart(2, "0")}`] : [],
     minutes: 30,
+    difficulty: 3,
     searchQuery: `part ${i + 1}`,
     sources: [] as string[],
   }));

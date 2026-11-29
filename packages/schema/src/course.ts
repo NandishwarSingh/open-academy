@@ -36,6 +36,8 @@ export const Step = z.object({
   syllabusTopics: z.array(z.string().regex(/^m\d+\.t\d{2,3}$/, "topic ids look like m2.t03")).default([]),
   prereqs: z.array(StepId).default([]),
   minutes: z.number().int().min(5).max(240),
+  /** How hard the step is for a learner at this point, 1 (easy) to 5 (hard). One input to its priority. */
+  difficulty: z.number().int().min(1).max(5).optional(),
   searchQuery: z.string().optional(),
   clips: z.array(Clip).default([]),
   /** Ids of the course's sources that put this step in the course, or in this place. */

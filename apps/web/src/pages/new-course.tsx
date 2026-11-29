@@ -1,13 +1,44 @@
 import { Alert, Button, Field, Textarea } from "hosanna-ui";
 import { useState } from "react";
+import { api } from "../api.ts";
+import { useRouter } from "../router.tsx";
 
-/** Laid out in K1; making the course is wired up in K2. */
 export function NewCoursePage() {
+  const { go } = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [goal, setGoal] = useState("");
   const [setup, setSetup] = useState("");
   const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const ready = !!file || goal.trim().length > 3;
+
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    const form = new FormData();
+    if (file) form.append("file", file);
+    if (goal.trim()) form.append("goal", goal.trim());
+    if (setup.trim()) form.append("setup", setup.trim());
+    try {
+      const { jobId } = await api<{ jobId: string }>("/api/courses", { method: "POST", body: form });
+      go(`/builds/${jobId}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  const pick = (f: File | null | undefined) => {
+    if (!f) return;
+    if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
+      setError("That file isn't a PDF");
+      return;
+    }
+    setError(null);
+    setFile(f);
+  };
+
   return (
     <section className="oa-page oa-reading">
       <h1 className="msui-title1">New course</h1>
@@ -23,15 +54,14 @@ export function NewCoursePage() {
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          const f = e.dataTransfer.files[0];
-          if (f?.type === "application/pdf") setFile(f);
+          pick(e.dataTransfer.files[0]);
         }}
       >
         <input
           type="file"
-          accept="application/pdf"
+          accept="application/pdf,.pdf"
           className="oa-visually-hidden"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => pick(e.target.files?.[0])}
         />
         {file ? (
           <span>
@@ -58,9 +88,11 @@ export function NewCoursePage() {
         <Textarea value={setup} onChange={(e) => setSetup(e.target.value)} rows={3} />
       </Field>
 
-      <Alert tone="info">Building the course from here comes in the next step (K2).</Alert>
+      {error && <Alert tone="danger">{error}</Alert>}
       <div>
-        <Button disabled={!ready}>Start the course</Button>
+        <Button disabled={!ready || busy} loading={busy} loadingLabel="Starting" onClick={start}>
+          Start the course
+        </Button>
       </div>
     </section>
   );

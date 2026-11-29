@@ -1,9 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Logger } from "@open-academy/config";
 import type { JobEvent, JobRunner } from "@open-academy/engine";
 import { CourseId } from "@open-academy/schema";
 import type { CourseStore } from "@open-academy/store";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { streamSSE } from "hono/streaming";
 import { localOnly } from "./guard.ts";
 import { webApp } from "./static.ts";
@@ -16,6 +20,8 @@ export interface AppDeps {
   db?: DatabaseSync;
   /** The built web app to serve, if any. */
   webRoot?: string;
+  /** Where uploaded syllabus PDFs are kept. */
+  uploadsDir?: string;
   /** Hosts and origins allowed in (see guard.ts); hosts null skips the Host check, for tests. */
   access?: { hosts: string[] | null; origins: string[] };
   log?: Logger;
@@ -71,6 +77,72 @@ export function createApp(deps: AppDeps) {
       };
     });
     return c.json(list);
+  });
+
+  // New course: a syllabus PDF, a goal, or both, and my setup. Starts the course.build job.
+  const MAX_PDF = 10 * 1024 * 1024;
+  app.post(
+    "/api/courses",
+    bodyLimit({ maxSize: MAX_PDF + 64 * 1024, onError: (c) => c.json({ error: "the upload is over 10 MB" }, 413) }),
+    async (c) => {
+      if (!deps.uploadsDir) return c.json({ error: "this server doesn't take uploads" }, 500);
+      let form: Record<string, string | File | (string | File)[]>;
+      try {
+        form = await c.req.parseBody();
+      } catch {
+        return c.json({ error: "send the form as multipart/form-data" }, 400);
+      }
+      const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+      const goal = text(form.goal);
+      const setup = text(form.setup);
+      const file = form.file instanceof File && form.file.size > 0 ? form.file : null;
+      if (!file && goal.length < 4) return c.json({ error: "give a syllabus PDF, a goal, or both" }, 400);
+      if (goal.length > 2000 || setup.length > 3000) return c.json({ error: "the goal or the setup is too long" }, 400);
+      let pdf: { pdfPath: string; pdfName: string } | null = null;
+      if (file) {
+        if (file.size > MAX_PDF) return c.json({ error: "the PDF is over 10 MB" }, 413);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-")
+          return c.json({ error: "that file isn't a PDF" }, 400);
+        mkdirSync(deps.uploadsDir, { recursive: true });
+        const pdfPath = join(deps.uploadsDir, `${randomUUID()}.pdf`);
+        writeFileSync(pdfPath, bytes);
+        pdf = { pdfPath, pdfName: file.name.replace(/[^\w .()-]/g, "").slice(0, 120) || "syllabus.pdf" };
+      }
+      const jobId = runner.enqueue("course.build", {
+        ...(pdf ?? {}),
+        ...(goal ? { goal } : {}),
+        ...(setup ? { setup } : {}),
+      });
+      return c.json({ jobId }, 202);
+    },
+  );
+
+  // Recent jobs, for showing builds in progress. The input is summed up, never returned whole.
+  app.get("/api/jobs", (c) => {
+    const kind = c.req.query("kind");
+    const limit = Math.min(50, Math.max(1, Number(c.req.query("limit")) || 10));
+    return c.json(
+      runner.list({ ...(kind ? { kind } : {}), limit }).map((j) => {
+        const input = (j.input ?? {}) as { pdfName?: string; goal?: string };
+        const open = runner
+          .get(j.id)
+          ?.attempts.filter((a) => !a.finishedAt)
+          .at(-1);
+        return {
+          id: j.id,
+          kind: j.kind,
+          status: j.status,
+          label: input.pdfName ?? input.goal?.slice(0, 120) ?? j.kind,
+          stage: open?.stage ?? null,
+          // Only the course a build made; a job's output can hold anything.
+          courseId: (j.output as { courseId?: unknown } | null)?.courseId ?? null,
+          error: j.error,
+          createdAt: j.createdAt,
+          updatedAt: j.updatedAt,
+        };
+      }),
+    );
   });
 
   app.get("/api/courses/:id", (c) => {

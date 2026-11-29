@@ -11,6 +11,7 @@ const ArchitectStep = z.object({
   topics: z.array(z.string()),
   prereqs: z.array(z.string()),
   minutes: z.number().int().min(10).max(120),
+  difficulty: z.number().int().min(1).max(5),
   searchQuery: z.string().min(3).max(120),
   sources: z.array(z.string()).default([]),
 });
@@ -88,6 +89,7 @@ Rules:
 - topics: the syllabus topic ids (like m2.t03) the step teaches. With a syllabus, every topic id listed must be taught by at least one step; group small related topics into one step, and use only ids from the list. With no syllabus, leave it empty.
 - prereqs: ids of steps whose content this step really builds on. Real dependencies only, not just "comes earlier". No cycles.
 - minutes: realistic study time for the step.
+- difficulty: how hard this step is for a learner who has done its prerequisites, 1 (easy) to 5 (hard).
 - searchQuery: a YouTube search that would find a 5 to 20 minute explanation of exactly this step.
 - sources: when research sources are given, the ids (r1, r2, ...) of the sources that include this step or put it in this place. Most steps should cite at least one.`;
 
@@ -103,6 +105,7 @@ export function toGraph(course: Course): ArchitectGraph {
       topics: s.syllabusTopics,
       prereqs: s.prereqs,
       minutes: s.minutes,
+      difficulty: s.difficulty ?? 3,
       searchQuery: s.searchQuery ?? s.title,
       sources: s.sources,
     })),

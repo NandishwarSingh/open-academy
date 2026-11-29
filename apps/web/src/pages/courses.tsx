@@ -1,8 +1,52 @@
 import { Alert, Button, EmptyState, Skeleton } from "hosanna-ui";
 import { type CourseSummary, useResource } from "../api.ts";
+import { STAGES } from "../build.tsx";
 import { Link, useRouter } from "../router.tsx";
 
 const from = { syllabus: "From a syllabus", goal: "From a goal", both: "From a syllabus and a goal" };
+
+interface BuildJob {
+  id: string;
+  status: string;
+  label: string;
+  stage: string | null;
+  error: string | null;
+}
+
+/** Course builds still going, or stopped by an error, so they're never lost from view. */
+function Builds() {
+  const { data } = useResource<BuildJob[]>("/api/jobs?kind=course.build&limit=10");
+  const open = (data ?? []).filter((j) => ["queued", "running", "paused", "failed"].includes(j.status));
+  if (!open.length) return null;
+  return (
+    <section className="oa-section" aria-labelledby="builds">
+      <h2 id="builds" className="msui-title3">
+        Being built
+      </h2>
+      <ul className="oa-rows">
+        {open.map((j) => (
+          <li key={j.id}>
+            <Link to={`/builds/${j.id}`} className="oa-row oa-row-link">
+              <div className="oa-row-main">
+                <span className="oa-row-title">{j.label}</span>
+                <span className="oa-muted msui-small">
+                  {j.status === "failed"
+                    ? `Stopped: ${j.error ?? "an error"}`
+                    : j.status === "paused"
+                      ? "Paused until your usage window resets"
+                      : j.stage
+                        ? STAGES[j.stage]
+                        : "Waiting to start"}
+                </span>
+              </div>
+              <span className={`msui-dot ${j.status === "failed" ? "msui-rose" : "msui-aqua oa-pulse"}`} aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function CoursesPage() {
   const { go } = useRouter();
@@ -10,6 +54,7 @@ export function CoursesPage() {
   return (
     <section className="oa-page">
       <h1 className="msui-title1">Your courses</h1>
+      <Builds />
       {loading && !data && (
         <ul className="oa-rows" aria-busy="true" aria-label="Loading your courses">
           {[0, 1, 2].map((i) => (

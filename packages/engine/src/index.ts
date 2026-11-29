@@ -5,6 +5,7 @@ export * from "./agents/research.ts";
 export * from "./intake/pdf.ts";
 export * from "./intake/syllabus.ts";
 export * from "./intake/topics.ts";
+export * from "./jobs/course-build.ts";
 export * from "./jobs.ts";
 export * from "./usage.ts";
 export * from "./video/segment-index.ts";

@@ -173,6 +173,18 @@ export class JobRunner {
     return { ...toJob(row), attempts };
   }
 
+  /** Recent jobs, newest first, optionally of one kind. */
+  list(opts: { kind?: string; limit?: number } = {}): JobRow[] {
+    const rows = (
+      opts.kind
+        ? this.#db
+            .prepare("SELECT * FROM jobs WHERE kind = ? ORDER BY created_at DESC, rowid DESC LIMIT ?")
+            .all(opts.kind, opts.limit ?? 20)
+        : this.#db.prepare("SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT ?").all(opts.limit ?? 20)
+    ) as Row[];
+    return rows.map(toJob);
+  }
+
   /** Stops a running job at once (its stage's signal fires) or takes a queued one off the queue. */
   stop(id: string): boolean {
     const job = this.get(id);

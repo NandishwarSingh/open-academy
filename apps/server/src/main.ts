@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createLogger, loadKeys } from "@open-academy/config";
 import { openDatabase } from "@open-academy/db";
-import { JobRunner, UsageGate } from "@open-academy/engine";
+import { courseBuildJob, createAsk, JobRunner, pdfText, UsageGate } from "@open-academy/engine";
 import { CourseStore } from "@open-academy/store";
 import { createApp } from "./app.ts";
 import { localAddresses } from "./guard.ts";
@@ -25,10 +25,12 @@ const gate = new UsageGate();
 const db = openDatabase(join(dataDir, "open-academy.db"));
 const runner = new JobRunner(db, { gate, redact: keys.redact });
 const store = new CourseStore(join(dataDir, "courses"), { redact: keys.redact });
+runner.register(courseBuildJob({ ask: createAsk({ gate }), store, pdfText }));
 const recovered = runner.recover();
 
 const webRoot = join(import.meta.dirname, "..", "..", "web", "dist");
-const app = createApp({ runner, store, db, webRoot, log, access: localAddresses(port, devOrigins) });
+const uploadsDir = join(dataDir, "uploads");
+const app = createApp({ runner, store, db, webRoot, uploadsDir, log, access: localAddresses(port, devOrigins) });
 serve({ fetch: app.fetch, hostname, port }, (info) => {
   log("listening", { url: `http://${hostname}:${info.port}`, resumedJobs: recovered.length });
 });

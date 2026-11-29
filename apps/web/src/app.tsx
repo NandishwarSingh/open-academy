@@ -1,4 +1,5 @@
 import { Button } from "hosanna-ui";
+import { BuildPage } from "./build.tsx";
 import { CoursePage } from "./pages/course.tsx";
 import { CoursesPage } from "./pages/courses.tsx";
 import { NewCoursePage } from "./pages/new-course.tsx";
@@ -9,6 +10,8 @@ function Page() {
   const { path } = useRouter();
   if (path === "/") return <CoursesPage />;
   if (path === "/new") return <NewCoursePage />;
+  const build = match("/builds/:job", path);
+  if (build) return <BuildPage jobId={build.job as string} />;
   const step = match("/courses/:course/steps/:step", path);
   if (step) return <StepPage courseId={step.course as string} stepId={step.step as string} />;
   const course = match("/courses/:course", path);

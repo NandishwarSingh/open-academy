@@ -280,4 +280,39 @@ h3 {
   }
 }
 
-/* Reduced motion needs nothing here: MorphScreenUI's duration tokens drop to 0 for it. */
+/* The line saying what's running. */
+.oa-status {
+  display: flex;
+  align-items: center;
+  gap: var(--msui-space-3);
+  padding: var(--msui-space-4);
+  border: 1px solid var(--msui-hairline);
+  border-radius: var(--msui-r-card);
+  background: var(--msui-base);
+}
+
+.oa-status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.oa-pulse {
+  animation: oa-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes oa-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-pulse {
+    animation: none;
+  }
+}
+
+/* Reduced motion needs nothing else here: MorphScreenUI's duration tokens drop to 0 for it. */
