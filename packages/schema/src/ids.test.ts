@@ -14,6 +14,10 @@ test("course ids from titles", () => {
   assert.equal(courseIdFrom("  Verilog & FPGA: Mimas A7  "), "verilog-fpga-mimas-a7");
   assert.ok(!CourseId.safeParse("Has Spaces").success);
   assert.throws(() => courseIdFrom("!!"));
+  assert.equal(
+    courseIdFrom("Verilog on the Mimas A7 Mini: from first module to UART and a board project"),
+    "verilog-on-the-mimas-a7-mini-from-first-module",
+  );
 });
 
 test("video ids", () => {

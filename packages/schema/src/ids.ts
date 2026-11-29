@@ -18,12 +18,12 @@ export type VideoId = z.infer<typeof VideoId>;
 
 /** Turns a title into a course id: "Cloud Computing (PAMCA601)" -> "cloud-computing-pamca601". */
 export function courseIdFrom(title: string): CourseId {
-  const id = title
+  let id = title
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64)
-    .replace(/-+$/, "");
+    .replace(/^-+|-+$/g, "");
+  // Long titles stop at a word boundary, so an id never ends in half a word.
+  if (id.length > 48) id = id.slice(0, 48).replace(/-[^-]*$/, "");
   return CourseId.parse(id);
 }

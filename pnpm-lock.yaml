@@ -60,6 +60,21 @@ importers:
         specifier: 18.3.1
         version: 18.3.1(react@18.3.1)
     devDependencies:
+      '@hono/node-server':
+        specifier: 2.1.8
+        version: 2.1.8(hono@4.13.18)
+      '@open-academy/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@open-academy/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@open-academy/server':
+        specifier: workspace:*
+        version: link:../server
+      '@open-academy/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       '@types/react':
         specifier: 18.3.31
         version: 18.3.31

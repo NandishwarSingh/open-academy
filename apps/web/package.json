@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p .",
-    "test": "node --test --test-timeout=60000 \"test/**/*.test.ts\""
+    "test": "vite build --logLevel warn && node --no-warnings=ExperimentalWarning --test --test-timeout=120000 \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@morphscreen/ui": "github:NandishwarSingh/morphscreenui",
@@ -16,6 +16,11 @@
     "react-dom": "18.3.1"
   },
   "devDependencies": {
+    "@hono/node-server": "2.1.8",
+    "@open-academy/db": "workspace:*",
+    "@open-academy/engine": "workspace:*",
+    "@open-academy/server": "workspace:*",
+    "@open-academy/store": "workspace:*",
     "@types/react": "18.3.31",
     "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "6.3.0",

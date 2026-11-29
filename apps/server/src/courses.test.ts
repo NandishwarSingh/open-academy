@@ -137,3 +137,102 @@ test("approving queues the videos job and the practice job after it, once", asyn
   assert.equal(runner.get(practice)?.status, "done");
   assert.equal((await app.request("/api/courses/nope/approve", { method: "POST" })).status, 404);
 });
+
+test("answers are graded from the course's own key, kept, and marking a step done moves Next up", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "oa-play-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = openDatabase(":memory:");
+  const store = new CourseStore(join(dir, "courses"));
+  const why = "because that is how it works";
+  store.write(
+    {
+      schemaVersion: 1,
+      id: "fsm-basics",
+      title: "FSM basics",
+      source: "goal",
+      steps: [
+        {
+          id: "s01",
+          title: "States",
+          outcome: "Count the states.",
+          minutes: 20,
+          questions: [
+            {
+              id: "s01q1",
+              kind: "mcq",
+              prompt: "Which is a Moore output?",
+              options: [
+                { text: "A", correct: false, why },
+                { text: "B", correct: true, why },
+                { text: "C", correct: false, why },
+              ],
+            },
+            {
+              id: "s01q2",
+              kind: "numerical",
+              prompt: "How many states for 3 bits?",
+              answer: 8,
+              tolerance: 0,
+              working: "2 to the 3",
+            },
+            {
+              id: "s01q3",
+              kind: "short",
+              prompt: "Explain a state.",
+              rubric: ["remembers the past", "drives the outputs"],
+              model: "A state remembers...",
+            },
+          ],
+        },
+        { id: "s02", title: "Moore vs Mealy", outcome: "Compare the two.", minutes: 30, prereqs: ["s01"] },
+      ],
+    },
+    { author: "me", message: "test" },
+  );
+  const app = createApp({ runner: new JobRunner(db), store, db });
+  const answer = (questionId: string, value: unknown) =>
+    app.request("/api/courses/fsm-basics/steps/s01/attempts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ questionId, answer: value }),
+    });
+  assert.deepEqual(await (await answer("s01q1", 0)).json(), { questionId: "s01q1", score: 0, correct: false });
+  assert.deepEqual(await (await answer("s01q1", 1)).json(), { questionId: "s01q1", score: 1, correct: true });
+  assert.equal(((await (await answer("s01q2", 8)).json()) as { correct: boolean }).correct, true);
+  assert.equal(((await (await answer("s01q2", 9)).json()) as { correct: boolean }).correct, false);
+  assert.equal(((await (await answer("s01q3", "It remembers what happened")).json()) as { score: null }).score, null);
+  assert.equal((await answer("s01q1", 7)).status, 400, "no such option");
+  assert.equal((await answer("s01q2", "eight")).status, 400);
+  assert.equal((await answer("s01q9", 1)).status, 404);
+  type View = {
+    answers: Record<string, { answer: unknown; score: number | null; at: string }>;
+    nextUp: { stepId: string }[];
+  };
+  const view = (await (await app.request("/api/courses/fsm-basics")).json()) as View;
+  assert.deepEqual(
+    view.answers.s01q1,
+    { answer: 1, score: 1, at: view.answers.s01q1?.at },
+    "the latest answer is kept",
+  );
+  assert.deepEqual(
+    view.nextUp.map((p) => p.stepId),
+    ["s01"],
+  );
+  const done = await app.request("/api/courses/fsm-basics/steps/s01/progress", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "done" }),
+  });
+  assert.equal(done.status, 200);
+  const after = (await (await app.request("/api/courses/fsm-basics")).json()) as View;
+  assert.deepEqual(
+    after.nextUp.map((p) => p.stepId),
+    ["s02"],
+  );
+  const bad = await app.request("/api/courses/fsm-basics/steps/s01/progress", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "finished" }),
+  });
+  assert.equal(bad.status, 400);
+});

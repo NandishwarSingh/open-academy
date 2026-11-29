@@ -71,6 +71,8 @@ export interface CourseView {
   version: number;
   progress: Record<string, StepStatus>;
   marks: Record<string, StepMarks>;
+  /** My latest answer to each question; score is 1 or 0, or null for a short answer. */
+  answers: Record<string, { answer: unknown; score: number | null }>;
   /** Steps I can start now, highest priority first, with the reasons. */
   nextUp: { stepId: string; score: number; reasons: string[] }[];
 }

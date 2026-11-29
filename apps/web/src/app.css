@@ -372,3 +372,150 @@ h3 {
 .oa-job-name {
   font-weight: 560;
 }
+
+/* The step player. */
+.oa-video {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--msui-space-2);
+}
+
+.oa-video-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--msui-r-card);
+  overflow: hidden;
+  background: var(--msui-base);
+  box-shadow: 0 0 0 1px var(--msui-hairline);
+}
+
+.oa-video-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.oa-video figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.oa-novideo {
+  display: flex;
+  align-items: baseline;
+  gap: var(--msui-space-3);
+  padding: var(--msui-space-4);
+  border-radius: var(--msui-r-card);
+  background: var(--msui-rose-tint);
+}
+
+.oa-notes {
+  gap: var(--msui-space-4);
+}
+
+.oa-questions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--msui-space-3);
+}
+
+/* A question: a light tint once it's checked (mint right, rose wrong), never a side stripe. */
+.oa-q {
+  display: flex;
+  flex-direction: column;
+  gap: var(--msui-space-3);
+  padding: var(--msui-space-4) var(--msui-space-5);
+  border-radius: var(--msui-r-card);
+  background: var(--msui-base);
+  transition: background-color var(--msui-dur-base) ease;
+}
+.oa-q.msui-mint,
+.oa-q.msui-rose {
+  background: var(--tint);
+}
+
+.oa-q-prompt {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.oa-q-options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--msui-space-2);
+}
+
+.oa-option {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: var(--msui-space-2);
+  align-items: start;
+  padding: 8px var(--msui-space-3);
+  border-radius: var(--msui-r-control);
+  cursor: pointer;
+}
+.oa-option:hover {
+  background: var(--msui-raised);
+}
+.oa-option input {
+  margin-top: 5px;
+  accent-color: var(--msui-lilac);
+}
+.oa-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.oa-option-why {
+  color: var(--msui-text-2);
+}
+
+.oa-q-num {
+  display: flex;
+  align-items: center;
+  gap: var(--msui-space-3);
+  max-width: 360px;
+}
+
+.oa-q-feedback {
+  margin: 0;
+  color: var(--msui-text-2);
+}
+.oa-q-feedback p {
+  margin: 0 0 var(--msui-space-1);
+}
+.oa-q-feedback ul {
+  margin: 0 0 var(--msui-space-2);
+  padding-left: var(--msui-space-5);
+}
+
+.oa-link-button {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--msui-text);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--msui-edge);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.oa-link-button:hover {
+  text-decoration-color: var(--msui-text-2);
+}
+
+.oa-done {
+  padding-top: var(--msui-space-2);
+}

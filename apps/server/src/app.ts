@@ -188,8 +188,78 @@ export function createApp(deps: AppDeps) {
       version: deps.store.head(id),
       progress,
       marks,
+      answers: answersOf(id),
       nextUp: rankNext(course.steps, progress, marks),
     });
+  });
+
+  const answersOf = (courseId: string): Record<string, { answer: unknown; score: number | null; at: string }> => {
+    if (!deps.db) return {};
+    // The latest attempt per question.
+    const rows = deps.db
+      .prepare(
+        `SELECT question_id, answer, score, at FROM attempts a WHERE course_id = ?
+           AND at = (SELECT MAX(at) FROM attempts b WHERE b.course_id = a.course_id AND b.question_id = a.question_id)`,
+      )
+      .all(courseId) as { question_id: string; answer: string; score: number | null; at: string }[];
+    return Object.fromEntries(
+      rows.map((r) => [r.question_id, { answer: JSON.parse(r.answer), score: r.score, at: r.at }]),
+    );
+  };
+
+  const stepOf = (id: string, stepId: string) => {
+    if (!CourseId.safeParse(id).success || !deps.store?.exists(id)) return null;
+    return deps.store.read(id).steps.find((s) => s.id === stepId) ?? null;
+  };
+
+  // An answer to a practice question. Multiple choice and numerical answers are graded here,
+  // from the course's own key; short answers are kept for grading against the rubric (G6).
+  app.post("/api/courses/:id/steps/:step/attempts", async (c) => {
+    const id = c.req.param("id");
+    const step = stepOf(id, c.req.param("step"));
+    if (!deps.db || !step) return c.json({ error: "no such step" }, 404);
+    const body = (await c.req.json().catch(() => null)) as { questionId?: unknown; answer?: unknown } | null;
+    const q = step.questions.find((x) => x.id === body?.questionId);
+    if (!q) return c.json({ error: "no such question" }, 404);
+    let score: number | null = null;
+    let gradedBy: "auto" | null = null;
+    if (q.kind === "mcq") {
+      if (typeof body?.answer !== "number" || !q.options[body.answer])
+        return c.json({ error: "answer with the option's number" }, 400);
+      score = q.options[body.answer]?.correct ? 1 : 0;
+      gradedBy = "auto";
+    } else if (q.kind === "numerical") {
+      if (typeof body?.answer !== "number" || !Number.isFinite(body.answer))
+        return c.json({ error: "answer with a number" }, 400);
+      score = Math.abs(body.answer - q.answer) <= q.tolerance ? 1 : 0;
+      gradedBy = "auto";
+    } else if (typeof body?.answer !== "string" || !body.answer.trim() || body.answer.length > 10000) {
+      return c.json({ error: "answer in words" }, 400);
+    }
+    deps.db
+      .prepare(
+        "INSERT INTO attempts (course_id, step_id, question_id, answer, score, graded_by, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(id, step.id, q.id, JSON.stringify(body?.answer), score, gradedBy, new Date().toISOString());
+    return c.json({ questionId: q.id, score, correct: score === null ? null : score === 1 });
+  });
+
+  // Where I am with a step: todo, doing, done or skipped.
+  app.put("/api/courses/:id/steps/:step/progress", async (c) => {
+    const id = c.req.param("id");
+    const step = stepOf(id, c.req.param("step"));
+    if (!deps.db || !step) return c.json({ error: "no such step" }, 404);
+    const body = (await c.req.json().catch(() => null)) as { status?: unknown } | null;
+    const status = body?.status;
+    if (status !== "todo" && status !== "doing" && status !== "done" && status !== "skipped") {
+      return c.json({ error: "status is todo, doing, done or skipped" }, 400);
+    }
+    deps.db
+      .prepare(
+        "INSERT INTO progress (course_id, step_id, status, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (course_id, step_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at",
+      )
+      .run(id, step.id, status, new Date().toISOString());
+    return c.json({ stepId: step.id, status });
   });
 
   // My own marks on a step: my professor stressed it, their hint, my notes. Only the fields sent change.
