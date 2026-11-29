@@ -56,6 +56,14 @@ export function widerQueries(title: string, query: string): string[] {
   return [plain(t), first].filter((q) => q && !seen.has(q.toLowerCase()) && seen.add(q.toLowerCase()));
 }
 
+/** Text cut to fit a field the course schema limits: at the last whole sentence, else at a word. */
+export function clip(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const head = s.slice(0, max - 3);
+  const sentence = head.lastIndexOf(". ");
+  return sentence > max / 2 ? s.slice(0, sentence + 1) : `${head.replace(/\s+\S*$/, "")}...`;
+}
+
 /** A transcript cut to what a judge needs: its start, its middle and its end, with timestamps. */
 export function sample(t: Transcript, each = 700): string {
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -264,7 +272,10 @@ Return: pick (1-based, or 0), depth of the picked one (1 mentions it, 3 explains
               const p = picks[s.id];
               if (!p) return s;
               const { video: _v, noVideo: _n, ...rest } = s;
-              return p.video ? { ...rest, video: p.video } : { ...rest, noVideo: p.noVideo ?? "No good video" };
+              // Two looks' reasons together can run long; the schema keeps a step's reason to 400 characters.
+              return p.video
+                ? { ...rest, video: { ...p.video, note: clip(p.video.note, 600) } }
+                : { ...rest, noVideo: clip(p.noVideo ?? "No good video", 400) };
             }),
           };
           const withVideo = next.steps.filter((s) => s.video).length;

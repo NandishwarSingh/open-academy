@@ -9,7 +9,7 @@ import type { Ask } from "../agents/ask.ts";
 import { JobRunner } from "../jobs.ts";
 import type { Transcript } from "../video/transcripts.ts";
 import type { VideoHit } from "../video/youtube.ts";
-import { courseVideosJob, sayHindiOrEnglish, shortlist, widerQueries } from "./course-videos.ts";
+import { clip, courseVideosJob, sayHindiOrEnglish, shortlist, widerQueries } from "./course-videos.ts";
 
 const hit = (id: string, title: string, duration: number): VideoHit => ({ id, title, channel: "ch", duration });
 
@@ -28,6 +28,14 @@ test("the shortlist keeps 2 to 60 minute videos in Hindi or English, once each",
     ["AAAAAAAAAA1", "AAAAAAAAAA6"],
   );
   assert.ok(sayHindiOrEnglish("Hindi") && sayHindiOrEnglish("English") && !sayHindiOrEnglish("Arabic"));
+});
+
+test("long reasons are cut at a word to fit the schema", () => {
+  const long = "None of these covers the toolchain check. ".repeat(20);
+  const cut = clip(long, 400);
+  assert.ok(cut.length <= 400 && cut.endsWith("toolchain check."), cut.slice(-30));
+  assert.equal(clip("short", 400), "short");
+  assert.equal(clip(`${"word ".repeat(100)}`, 40).length <= 40, true, "no sentence to stop at: cut at a word");
 });
 
 test("thin searches are retried shorter: no labels, asides, board names or minus words", () => {
