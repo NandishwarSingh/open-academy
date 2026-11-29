@@ -36,6 +36,7 @@ Rules for this file:
 - 2026-11-29: Re-sequenced so the app is usable first and features are added on top (my call). Phases B and E to J are replaced by K (usable v0.1: make a course, see it as a list, a clip per step, practice and the player), L (a week of real use, then FSRS reviews, mastery and short-answer grading), M (the drag-and-drop editor and the full usability rounds), N (whisper accuracy, hybrid retrieval and the blind test), O (exam mode), P (the pre-test and generated lessons) and Q (release). Steps keep their ids and issues. B1, B2 and B6 come first in K because they shape the first screens. B4's separate prototype is dropped: the real app is tested instead. F4 moves to N, since v0.1 can use the embedding search D5 already has.
 - 2026-11-29: No clips (my call): each step gets the right whole video, judged by reading candidates' transcripts for coverage and depth, which was the original idea. Cutting a start and end out of a video saved scrubbing only in long lectures, and cost fragile cut points and more moving parts. F4 (finding the right minutes) is dropped, F5 picks whole videos, the player plays the video, and questions still point to the second in the video that teaches their answer. The schema's clips become one picked video per step in F5.
 - 2026-11-29: New estimates from what A, C and D really took (git history): A was estimated at 3 days and took about 3 h, much of it waiting out YouTube; C took about 30 min against 2.25 days, D about 50 min against 3. A backend step estimated at half a day took 4 to 16 min, about 10 on average. There's no UI data yet, so UI steps are put at three times that until K1 measures it. What's left comes to about 29 h of agent work. The limits now are my 5-hour usage windows (about 2 to 2.5 h of agent work each at this conversation's size), YouTube's 40-an-hour pace for real courses, and my own time on the steps that need me, most of all the week of real use in L.
+- 2026-11-29: What B1 and B2 changed (my answers and ranking): Hindi videos count as well as English (F1, and F3's whisper uses the multilingual model for them); v0.1 gets a priority for each step from difficulty, my professor's emphasis and PYQ frequency (K4), because deciding where to spend time ranked third; each step keeps my professor's hint next to my notes (G2); learning paths of courses join P (P1) for my hardware goal. Also my call: K3's list editing and E4's progress panel move to M; v0.1 shows a read-only roadmap and a line saying what's running.
 - 2026-11-28: API keys already on the machine may be used (OpenRouter for embeddings, ElevenLabs for narration). They load from the environment or a git-ignored local config, never from the repo, logs or course files.
 
 ## Phases
@@ -47,12 +48,12 @@ The order since 2026-11-29: the app becomes usable first (K), I start studying w
 | A | Spikes: prove the risky parts | 3 days estimated, took about 3 h | now | Every spike has a measured result and a go or no-go under Decisions; each no-go has a replacement step |
 | C | Foundation | 2 days estimated, took about 30 min | A | CI green; course store, migrations and job runner tests pass; the server refuses requests from any origin but its own |
 | D | Engine: intake, concept graph, agents | 3 days estimated, about 50 min so far | C | Both test-case graphs (one university subject, Verilog) pass validation, and I rate both 4 of 5 or better |
-| K | Usable v0.1: make a course, watch the right video, practise | about 10 h, plus 2 h in the background and 1.5 h of mine | C (D's checks finish alongside) | In the app I turn my Cloud Computing PDF and the Verilog goal into courses and study 5 steps of each end to end (each step plays the video picked for it, answers save, steps get marked done); I start a course and study a step unaided, each in under 60 s; the browser check shows 0 console errors at 390 and 1280 px |
+| K | Usable v0.1: make a course, watch the right video, practise | about 9 h, plus 2 h in the background and 1.5 h of mine | C (D's checks finish alongside) | In the app I turn my Cloud Computing PDF and the Verilog goal into courses and study 5 steps of each end to end (each step plays the video picked for it, answers save, steps get marked done); I start a course and study a step unaided, each in under 60 s; the browser check shows 0 console errors at 390 and 1280 px |
 | L | Make it stick: a week of real use, reviews and mastery | 2.5 h, plus a week of my study | K | A week of real study is logged as issues; FSRS and mastery tests pass with a mocked clock; tonight's view lists exactly the due cards |
-| M | Make it mine: the roadmap editor and the UI, tested | 6.5 h, plus 1.5 h of mine | L | I do all 5 usability tasks unaided, none over 60 s, and rate every screen 4 of 5 or better for "obvious what to do next"; the editor's browser tests pass |
+| M | Make it mine: the roadmap editor and the UI, tested | 8.25 h, plus 1.5 h of mine | L | I do all 5 usability tasks unaided, none over 60 s, and rate every screen 4 of 5 or better for "obvious what to do next"; the editor's browser tests pass |
 | N | Better videos | 1 h, plus 30 min of mine | K | In a blind test on 10 Verilog steps I prefer our video over YouTube's first result on 7 or more |
 | O | Exam mode | 3 h, plus a mock paper of mine | L | A mock paper in the university's pattern is generated and graded; I rate its realism 4 of 5 or better |
-| P | Extras: pre-test and generated lessons | 4.75 h, plus 30 min of mine | N | For 3 steps with no good video, I rate the generated lesson 4 of 5 or better; the pre-test marks known steps skipped, undoably |
+| P | Extras: learning paths, pre-test and generated lessons | 6.75 h, plus 30 min of mine | N | My hardware path of at least 3 courses unlocks them in order; for 3 steps with no good video, I rate the generated lesson 4 of 5 or better; the pre-test marks known steps skipped, undoably |
 | Q | Release | 1.5 h | M, N | 70% or more of steps finished across both courses, the blind video test still holds, and v0.1.0 is tagged with a README showing real screenshots |
 
 ## Where it stands on 2026-11-29
@@ -62,7 +63,7 @@ The order since 2026-11-29: the app becomes usable first (K), I start studying w
 | A | Done 2026-11-29, gate holds: every spike has its result and a go or no-go below |
 | C | Done 2026-11-29, gate holds: CI green on cae1cfa, 57 tests |
 | D | D2, D3 and D5 done; D1 and D4 wait on my checks, and so does the gate (I rate both roadmaps) |
-| K | B1 done; B2 doing |
+| K | B1 and B2 done; B6 next, and K1 waits on my hosanna-ui decision |
 | L | Not started |
 | M | Not started |
 | N | Not started |
@@ -125,14 +126,14 @@ Exit: CI green with every C test passing.
 
 Exit: both graphs pass validation and I rate both 4 of 5 or better.
 
-## Phase K: Usable v0.1: make a course, watch the right video, practise (about 10 h, plus 2 h in the background and 1.5 h of mine)
+## Phase K: Usable v0.1: make a course, watch the right video, practise (about 9 h, plus 2 h in the background and 1.5 h of mine)
 
 ### K.1 Before building
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | B1 | Empathize: walk through how I study today for a university subject and for Verilog | Two journey maps in docs/design/ (steps, tools, where I get stuck, what I give up on) with the pains ranked by me | 15 min, plus 45 min of mine | done 2026-11-29: docs/design/journeys.md, a journey map for a university subject (plan, find, learn, practise, track, revise) and one for Verilog (a first-time journey toward ASICs, GPUs, out-of-order multicore CPUs and AI accelerators), from my answers to 9 questions, quoted. My ranking of the pains: 1 finding the right video, 2 starting Verilog from zero on my board, 3 deciding which topics deserve more time, 4 a long path of courses for the hardware goal, 5 practice at the exam's real level, 6 revision spread across places. Found on the way: Hindi videos are fine for me, so F1 must not drop them | design | owner |
-| B2 | Define the jobs to be done and the 5 usability tasks with their targets | A jobs-to-be-done list in my words and 5 timed tasks (start a course, reshape the roadmap, study a step, do tonight's reviews, take a mock exam), agreed by me | 15 min, plus 5 min of mine | doing | design | |
+| B2 | Define the jobs to be done and the 5 usability tasks with their targets | A jobs-to-be-done list in my words and 5 timed tasks (start a course, reshape the roadmap, study a step, do tonight's reviews, take a mock exam), agreed by me | 15 min, plus 5 min of mine | done 2026-11-29: docs/design/jobs.md, 6 jobs in my words in the order I ranked their pains, and 5 timed tasks (start a course, choose what to study, study a step, reshape the roadmap, revise and review), each under 60 s of my own clicking with every screen rated 4 of 5 or better; K's gate checks tasks 1 and 3. Agreed in my reply the same day. "Take a mock exam" became "choose what to study", since exam mode comes late and priority ranked high | design | |
 | B6 | The visual system on MorphScreenUI: pastel jobs for open-academy, type, screen templates | A one-page sheet mapping each pastel to one job in open-academy, plus 3 key screens built in MorphScreenUI with 0 tells from the human-ui scanner | 1 h | todo | design | |
 
 ### K.2 Make a course and see it
@@ -140,16 +141,15 @@ Exit: both graphs pass validation and I rate both 4 of 5 or better.
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | K1 | The web app: React and Vite on hosanna-ui with MorphScreenUI, served by the local server: course list, new course, course and step pages | `pnpm start` serves it on 127.0.0.1, every page shows my real courses, the browser check shows 0 console errors at 390 and 1280 px, and the human-ui scanner finds 0 tells | 2 h | todo | ui | |
-| K2 | Make a course in the app: drop in a syllabus PDF and/or type a goal (with my setup), and intake, research, architect and critic run as one job | From the app, my Cloud Computing PDF and the Verilog goal each become a course that passes the D checks, with every stage shown as it runs | 1.5 h | todo | engine, ui | |
-| E4 | Live agent progress with stop and resume | A course build streams each stage into the panel, Stop halts it within 2 s, and Resume carries on | 45 min | todo | ui | |
-| K3 | The roadmap as a list with simple edits: rename, change the outcome or minutes, reorder, add, delete, with undo | Browser test: each edit saves a version, undo brings back the one before, and an edit that would break a prerequisite is refused with the reason | 1 h | todo | ui | |
+| K2 | Make a course in the app: drop in a syllabus PDF and/or type a goal (with my setup), and intake, research, architect and critic run as one job, with a line saying what's running | From the app, my Cloud Computing PDF and the Verilog goal each become a course that passes the D checks, with a line showing which stage is running | 1.5 h | todo | engine, ui | |
+| K4 | Priority for each step: how hard it is (from the architect), my professor's emphasis (I mark it), and PYQ frequency once past papers are in (H2) | The course page orders unfinished steps by priority and says why for each; marking a step "my professor stressed this" moves it up; no step is ever hidden or skipped | 45 min | todo | engine, ui | |
 | E5 | Approve the roadmap, which starts the video and practice jobs | Approving queues both jobs and the course page shows their progress | 30 min | todo | ui | |
 
 ### K.3 The right video for each step
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| F1 | Shortlist by metadata: queries per step, duration, channel and spoken-language filters | Each step of the Verilog course gets 8 to 15 candidates, and duplicates and shorts are removed | 20 min | todo | video | |
+| F1 | Shortlist by metadata: queries per step, duration, channel, and only Hindi or English videos | Each step of the Verilog course gets 8 to 15 candidates, all in Hindi or English, with duplicates and shorts removed | 20 min | todo | video | |
 | F2 | Transcript cache, content-addressed with BLAKE3: candidates' transcripts through Apify (A11), then each picked video's transcript from its human caption track or whisper on its audio, with this Mac's requests paced to A9's budget; the top 5 candidates per step | A full course fills its transcripts with no unrecovered 429 or bot check; a rerun makes no network calls for cached videos | 20 min | todo | video | |
 | F5 | Haiku scouts read the candidates' transcripts and pick the right whole video per step, with a coverage note and depth score, preferring videos mostly about the step; the course schema's clips become one picked video per step | Every step gets a picked video or an explicit "no good video" flag, with the judged transcripts stored as evidence | 30 min, plus about 2 h in the background | todo | video | |
 
@@ -158,7 +158,7 @@ Exit: both graphs pass validation and I rate both 4 of 5 or better.
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | G1 | Assessor agent: MCQs with a reason for each wrong option, numericals with tolerance, short answers with a rubric, each saying where in the step's video it's taught | Every step gets at least 5 questions that pass the critic, and each one links to the second in the step's video that teaches its answer | 45 min | todo | practice | |
-| G2 | The step player: the step's video (youtube-nocookie), notes, questions, mark done | Browser test: a step plays its video, answers save, and marking done updates the graph | 1 h | todo | ui | |
+| G2 | The step player: the step's video (youtube-nocookie), my notes and my professor's hint, questions, mark done | Browser test: a step plays its video, my notes, hint and answers save, and marking done updates the graph | 1 h | todo | ui | |
 
 Exit: K's gate holds; from here I study with it and the rest is added on top.
 
@@ -173,7 +173,7 @@ Exit: K's gate holds; from here I study with it and the rest is added on top.
 
 Exit: the L tests pass and the week of use is logged; what it showed can reorder M to P.
 
-## Phase M: Make it mine: the roadmap editor and the UI, tested (6.5 h, plus 1.5 h of mine)
+## Phase M: Make it mine: the roadmap editor and the UI, tested (8.25 h, plus 1.5 h of mine)
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
@@ -182,6 +182,8 @@ Exit: the L tests pass and the week of use is logged; what it showed can reorder
 | E1 | Graph canvas (xyflow with elkjs layout), a list view, and room for the mastery heatmap | A 60-step graph lays out with no overlapping nodes and pans and zooms at 60 fps on this Mac, measured | 2 h | todo | ui | |
 | E2 | Drag-and-drop editing: move, reorder, add, delete, connect prerequisites, with warnings | Browser tests: dropping a step before its prerequisite shows a warning, and a cycle can't be created | 2 h | todo | ui | |
 | E3 | Undo and redo, version history, keyboard shortcuts and a command palette | Browser tests: 20 mixed edits then 20 undos give back the original graph; every action can be reached from the keyboard | 1 h | todo | ui | |
+| K3 | The roadmap as a list with simple edits: rename, change the outcome or minutes, reorder, add, delete, with undo | Browser test: each edit saves a version, undo brings back the one before, and an edit that would break a prerequisite is refused with the reason | 1 h | todo | ui | |
+| E4 | Live agent progress with stop and resume | A course build streams each stage into the panel, Stop halts it within 2 s, and Resume carries on | 45 min | todo | ui | |
 | B5 | Test the real app with me on all 5 tasks, fix, test again | I do all 5 tasks unaided, none over 60 s, and rate every screen 4 of 5 or better for "obvious what to do next"; times, errors and ratings are recorded per round | 30 min, plus 1 h of mine | todo | design | owner |
 
 Exit: B5's numbers hold in the last round.
@@ -191,7 +193,7 @@ Exit: B5's numbers hold in the last round.
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
 | F4 | Topic segmentation, OpenRouter embeddings, sqlite-vec plus BM25 hybrid retrieval | For 20 hand-labelled step and segment pairs, the right segment is in the top 3 for at least 16 | 1 day | dropped 2026-11-29: no clips, so nothing needs the right minutes inside a video; scouts judge whole transcripts. The embedding search from D5 stays for the MCP tools | video | |
-| F3 | whisper.cpp small.en on each video's original-language audio track, with word timestamps, as a background GPU queue | A video without human captions gets a transcript with word timestamps; with audio download switched off in settings, no audio is ever downloaded (test) | 30 min | todo | video | |
+| F3 | whisper.cpp on each video's original-language audio track (small.en for English, large-v3-turbo for Hindi), with word timestamps, as a background GPU queue | A video without human captions gets a transcript with word timestamps, Hindi ones included; with audio download switched off in settings, no audio is ever downloaded (test) | 30 min | todo | video | |
 | F6 | Blind test: our video against YouTube's first result on 10 Verilog steps | I prefer ours on 7 or more of 10 without knowing which is which | 30 min, plus 30 min of mine | todo | video | owner |
 
 Exit: F6 holds.
@@ -207,10 +209,11 @@ Exit: F6 holds.
 
 Exit: I rate the mock paper's realism 4 of 5 or better.
 
-## Phase P: Extras: pre-test and generated lessons (4.75 h, plus 30 min of mine)
+## Phase P: Extras: learning paths, pre-test and generated lessons (6.75 h, plus 30 min of mine)
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
+| P1 | Learning paths: courses in order, where finishing one unlocks the next, starting with my hardware path (Verilog on my FPGA, a RISC-V CPU that runs C, caches and out-of-order multicore, GPUs, AI accelerators, the ASIC flow) | A path of at least 3 courses where each course's outcomes are the next one's prerequisites, and finishing a course in the app unlocks the next | 2 h | todo | engine, ui | |
 | G5 | A diagnostic pre-test that skips what I know, and Elo-style difficulty for questions and for me | After the pre-test, steps I clearly know are marked skipped and can be undone; question choice follows the ratings in a test | 45 min | todo | practice | |
 | I1 | Find the gaps: steps with no video that passed | The course page lists gap steps with the reason each failed | 15 min | todo | lesson | |
 | I2 | Lesson writer: a script and scene plan for a gap step, grounded in sources | Each script cites its sources and passes the critic's rubric | 30 min | todo | lesson | |
