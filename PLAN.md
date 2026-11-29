@@ -62,7 +62,7 @@ The order since 2026-11-29: the app becomes usable first (K), I start studying w
 | A | Done 2026-11-29, gate holds: every spike has its result and a go or no-go below |
 | C | Done 2026-11-29, gate holds: CI green on cae1cfa, 57 tests |
 | D | D2, D3 and D5 done; D1 and D4 wait on my checks, and so does the gate (I rate both roadmaps) |
-| K | Not started; B1 needs my walkthrough first |
+| K | B1 done; B2 doing |
 | L | Not started |
 | M | Not started |
 | N | Not started |
@@ -131,8 +131,8 @@ Exit: both graphs pass validation and I rate both 4 of 5 or better.
 
 | Step | What | Done when | Est. | Status | Area | Owner |
 |---|---|---|---|---|---|---|
-| B1 | Empathize: walk through how I study today for a university subject and for Verilog | Two journey maps in docs/design/ (steps, tools, where I get stuck, what I give up on) with the pains ranked by me | 15 min, plus 45 min of mine | todo | design | owner |
-| B2 | Define the jobs to be done and the 5 usability tasks with their targets | A jobs-to-be-done list in my words and 5 timed tasks (start a course, reshape the roadmap, study a step, do tonight's reviews, take a mock exam), agreed by me | 15 min, plus 5 min of mine | todo | design | |
+| B1 | Empathize: walk through how I study today for a university subject and for Verilog | Two journey maps in docs/design/ (steps, tools, where I get stuck, what I give up on) with the pains ranked by me | 15 min, plus 45 min of mine | done 2026-11-29: docs/design/journeys.md, a journey map for a university subject (plan, find, learn, practise, track, revise) and one for Verilog (a first-time journey toward ASICs, GPUs, out-of-order multicore CPUs and AI accelerators), from my answers to 9 questions, quoted. My ranking of the pains: 1 finding the right video, 2 starting Verilog from zero on my board, 3 deciding which topics deserve more time, 4 a long path of courses for the hardware goal, 5 practice at the exam's real level, 6 revision spread across places. Found on the way: Hindi videos are fine for me, so F1 must not drop them | design | owner |
+| B2 | Define the jobs to be done and the 5 usability tasks with their targets | A jobs-to-be-done list in my words and 5 timed tasks (start a course, reshape the roadmap, study a step, do tonight's reviews, take a mock exam), agreed by me | 15 min, plus 5 min of mine | doing | design | |
 | B6 | The visual system on MorphScreenUI: pastel jobs for open-academy, type, screen templates | A one-page sheet mapping each pastel to one job in open-academy, plus 3 key screens built in MorphScreenUI with 0 tells from the human-ui scanner | 1 h | todo | design | |
 
 ### K.2 Make a course and see it
