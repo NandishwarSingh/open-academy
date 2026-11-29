@@ -47,7 +47,7 @@ function SavedText(props: {
   rows: number;
 }) {
   const [value, setValue] = useState(props.initial);
-  const [state, setState] = useState<"saved" | "saving" | "unsaved" | "error">("saved");
+  const [state, setState] = useState<"idle" | "saved" | "saving" | "unsaved" | "error">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const save = (text: string) =>
     api(`/api/courses/${props.courseId}/steps/${props.stepId}/marks`, {
@@ -68,7 +68,9 @@ function SavedText(props: {
             ? "Saving"
             : state === "unsaved"
               ? "Not saved yet"
-              : (props.description ?? "Saved")
+              : state === "saved"
+                ? "Saved"
+                : (props.description ?? "Saves as you type")
       }
     >
       <Textarea

@@ -222,7 +222,8 @@ h3 {
 
 .oa-plain {
   margin: 0;
-  padding-left: var(--msui-space-5);
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: var(--msui-space-2);

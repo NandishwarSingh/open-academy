@@ -174,7 +174,7 @@ OUTCOME: ${step.outcome}
 
 ${list}
 
-Return: pick (1-based, or 0), depth of the picked one (1 mentions it, 3 explains it with an example, 5 examples, pitfalls and worked problems), what it covers (short phrases), and a one-sentence note on why.`,
+Return: pick (1-based, or 0), depth of the picked one (1 mentions it, 3 explains it with an example, 5 examples, pitfalls and worked problems), what it covers (short phrases), and a one-sentence note on why, written for the student about the video ("Works two examples of..."), never in the first person, under 200 characters.`,
             });
             const v = r.value;
             return { v, c: v.pick > 0 ? cands[v.pick - 1] : undefined };
