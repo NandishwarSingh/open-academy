@@ -3,6 +3,7 @@ export * from "./agents/ask.ts";
 export * from "./agents/critic.ts";
 export * from "./agents/research.ts";
 export * from "./intake/pdf.ts";
+export * from "./intake/scope.ts";
 export * from "./intake/syllabus.ts";
 export * from "./intake/topics.ts";
 export * from "./jobs/course-build.ts";

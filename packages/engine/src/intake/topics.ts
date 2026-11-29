@@ -34,6 +34,8 @@ export interface TopicList {
     | null;
   topics: Topic[];
   labs: Lab[];
+  /** What the goal asked to skip, taken off `topics` and `labs` (see scopeToGoal). */
+  leftOut?: { reason: string; topics: Topic[]; labs: Lab[] };
   splits: ModuleSplit[];
   usage: ModelUsage[];
 }

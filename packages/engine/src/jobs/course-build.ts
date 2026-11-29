@@ -4,6 +4,7 @@ import { architect } from "../agents/architect.ts";
 import type { Ask } from "../agents/ask.ts";
 import { type CriticRound, reviewLoop } from "../agents/critic.ts";
 import { research } from "../agents/research.ts";
+import { leftOutSummary, scopeToGoal } from "../intake/scope.ts";
 import { parseSyllabus } from "../intake/syllabus.ts";
 import { type TopicList, topicList } from "../intake/topics.ts";
 import type { JobKind } from "../jobs.ts";
@@ -29,6 +30,7 @@ export interface CourseBuildOutput {
 export const COURSE_BUILD_STAGES: Record<string, string> = {
   intake: "Reading what you gave it",
   research: "Researching what to cover",
+  scope: "Checking what your goal leaves out",
   architect: "Drawing the roadmap",
   review: "Reviewing and revising the roadmap",
   save: "Saving the course",
@@ -77,6 +79,23 @@ export function courseBuildJob(deps: { ask: Ask; store: CourseStore; pdfText: (f
           const found = await research(list.goal, deps.ask, { signal: ctx.signal });
           ctx.progress({ message: `Found ${found.sources.length} sources` });
           return { list, notes: found.notes, sources: found.sources };
+        },
+      },
+      {
+        // After research, so a build journaled before this stage existed still resumes through it.
+        name: "scope",
+        run: async (prev, ctx) => {
+          const p = prev as { list: TopicList; notes: string | null; sources: Source[] };
+          if (!p.list.goal || !p.list.topics.length) return p;
+          ctx.progress({ message: "Checking whether your goal leaves out any of the syllabus" });
+          const list = await scopeToGoal(p.list, deps.ask, { signal: ctx.signal });
+          const summary = leftOutSummary(list);
+          ctx.progress({
+            message: summary
+              ? `Leaving out ${summary}, as your goal asks: ${list.topics.length} topics to teach`
+              : "Your goal keeps the whole syllabus",
+          });
+          return { ...p, list };
         },
       },
       {

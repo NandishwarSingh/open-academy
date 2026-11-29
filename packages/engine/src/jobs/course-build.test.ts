@@ -84,7 +84,7 @@ test("a goal: research, architect, review, save; progress names each stage", asy
   assert.equal(store.history("verilog").at(-1)?.message, "built and passed review in round 1");
   assert.deepEqual(
     events.filter((e) => e.type === "stage" && e.event === "start").map((e) => (e as { stage: string }).stage),
-    ["intake", "research", "architect", "review", "save"],
+    ["intake", "research", "scope", "architect", "review", "save"],
   );
   assert.ok(events.some((e) => e.type === "progress" && /Found 5 sources/.test(e.message)));
 
@@ -118,6 +118,53 @@ Total Lecture Hours: 6 hours`;
   assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
   assert.deepEqual(calls, ["intake.split", "architect", "critic"]);
   assert.deepEqual(store.read("digital-systems-xyz101").steps[0]?.syllabusTopics, ["m1.t01"]);
+});
+
+test("a syllabus with a goal that asks for only some modules builds just those", async (t) => {
+  const syllabus = `Course Code Course Title L T P C
+XYZ101 Digital Systems 3 0 0 3
+Module:1 Basics 6 hours
+Modules and ports - wire vs reg - Operators.
+Module:2 Sequential Logic 6 hours
+Always blocks - Counters.
+Total Lecture Hours: 12 hours`;
+  const prompts: Record<string, string[]> = {};
+  const { ask: base, calls } = fake({
+    "intake.split": () => ({
+      modules: [
+        { n: 1, topics: ["Modules and ports", "wire vs reg", "Operators"].map((p) => ({ phrase: p, label: p })) },
+        { n: 2, topics: ["Always blocks", "Counters"].map((p) => ({ phrase: p, label: p })) },
+      ],
+    }),
+    "intake.scope": () => ({ limits: true, leaveOut: ["m2"], leaveOutLabs: [], reason: '"only module 1"' }),
+    // It teaches module 1 only, as asked. Before the scope stage, this failed every revision with
+    // "no step teaches these syllabus topics: m2.t01, m2.t02".
+    architect: () => ({ title: "Digital Systems", steps: steps(8, ["m1.t01", "m1.t02", "m1.t03"]) }),
+    "architect.revise": () => ({ title: "Digital Systems", steps: steps(8, ["m1.t01", "m1.t02", "m1.t03"]) }),
+    critic: () => pass,
+  });
+  const ask = (async (opts: { purpose: string; prompt: string }) => {
+    prompts[opts.purpose] = [...(prompts[opts.purpose] ?? []), opts.prompt];
+    return base(opts as Parameters<Ask>[0]);
+  }) as unknown as Ask;
+  const { runner, store } = setup(t, ask, () => syllabus);
+  const id = runner.enqueue("course.build", { pdfPath: "/uploads/x.pdf", goal: "only module 1, in detail" });
+  const events: JobEvent[] = [];
+  runner.subscribe(id, (e) => events.push(e));
+  await runner.idle();
+  assert.equal(runner.get(id)?.status, "done", runner.get(id)?.error ?? "");
+  assert.deepEqual(calls, ["intake.split", "intake.scope", "architect", "critic"]);
+  assert.equal(store.read("digital-systems-xyz101").steps.length, 8);
+  assert.ok(
+    events.some((e) => e.type === "progress" && /Leaving out module 2, as your goal asks: 3 topics/.test(e.message)),
+  );
+  // The architect and the reviewer are told module 2 was left out on purpose, and aren't shown its topics.
+  for (const purpose of ["architect", "critic"]) {
+    const p = prompts[purpose]?.[0] ?? "";
+    assert.match(p, /LEFT OUT ON PURPOSE/, purpose);
+    assert.match(p, /all of module 2: Sequential Logic/, purpose);
+    assert.doesNotMatch(p, /m2\.t01/, purpose);
+  }
 });
 
 test("a PDF that isn't a syllabus, with no goal, fails with a reason", async (t) => {

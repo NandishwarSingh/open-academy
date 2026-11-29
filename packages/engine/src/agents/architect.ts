@@ -1,5 +1,6 @@
 import { Course, courseIdFrom, graphProblems, type Source } from "@open-academy/schema";
 import { z } from "zod";
+import { leftOutBrief } from "../intake/scope.ts";
 import type { TopicList } from "../intake/topics.ts";
 import type { Ask, AskResult, ModelUsage } from "./ask.ts";
 
@@ -65,7 +66,8 @@ function brief(list: TopicList): string {
       `SYLLABUS: ${c.title ?? "untitled"}${c.code ? ` (${c.code})` : ""}, ${c.totalHours ?? "?"} lecture hours.`,
     );
     if (c.outcomes.length) parts.push(`COURSE OUTCOMES:\n${c.outcomes.map((o, i) => `${i + 1}. ${o}`).join("\n")}`);
-    for (const m of c.modules.filter((x) => x.studyable)) {
+    // A module the goal left out whole has no topics on the list any more.
+    for (const m of c.modules.filter((x) => x.studyable && list.topics.some((t) => t.module === x.n))) {
       parts.push(
         `MODULE ${m.n}: ${m.title} (${m.hours} h)\n${list.topics
           .filter((t) => t.module === m.n)
@@ -74,6 +76,8 @@ function brief(list: TopicList): string {
       );
     }
     if (list.labs.length) parts.push(`LABS:\n${list.labs.map((l) => `${l.n}. ${l.task}`).join("\n")}`);
+    const skipped = leftOutBrief(list);
+    if (skipped) parts.push(skipped);
   }
   return parts.join("\n\n");
 }

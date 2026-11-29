@@ -1,5 +1,6 @@
 import type { Course, Source } from "@open-academy/schema";
 import { z } from "zod";
+import { leftOutBrief } from "../intake/scope.ts";
 import type { TopicList } from "../intake/topics.ts";
 import { architect, toGraph } from "./architect.ts";
 import type { Ask, AskResult, ModelUsage } from "./ask.ts";
@@ -56,6 +57,8 @@ function describe(course: Course, list: TopicList, sources: Source[]): string {
     if (list.course.outcomes.length)
       parts.push(`COURSE OUTCOMES:\n${list.course.outcomes.map((o) => `- ${o}`).join("\n")}`);
     parts.push(`SYLLABUS TOPICS:\n${list.topics.map((t) => `${t.id} ${t.label}`).join("\n")}`);
+    const skipped = leftOutBrief(list);
+    if (skipped) parts.push(skipped);
   }
   if (sources.length) parts.push(`SOURCES:\n${sources.map((s) => `${s.id} ${s.title}: ${s.note ?? ""}`).join("\n")}`);
   parts.push(`ROADMAP:\n${JSON.stringify(toGraph(course))}`);

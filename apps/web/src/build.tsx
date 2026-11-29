@@ -7,6 +7,7 @@ import { Link, useRouter } from "./router.tsx";
 export const STAGES: Record<string, string> = {
   intake: "Reading what you gave it",
   research: "Researching what to cover",
+  scope: "Checking what your goal leaves out",
   architect: "Drawing the roadmap",
   review: "Reviewing and revising the roadmap",
   save: "Saving the course",
