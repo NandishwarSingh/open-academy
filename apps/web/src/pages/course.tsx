@@ -10,14 +10,35 @@ const label: Record<StepStatus, string> = {
   skipped: "Skipped",
 };
 
-function StepRow({ step, status, courseId }: { step: Step; status: StepStatus; courseId: string }) {
+function StepRow({
+  step,
+  status,
+  courseId,
+  stressed,
+  reasons,
+}: {
+  step: Step;
+  status: StepStatus;
+  courseId: string;
+  stressed?: boolean;
+  reasons?: string[];
+}) {
   return (
     <li>
-      <Link to={`/courses/${courseId}/steps/${step.id}`} className="oa-step">
+      <Link to={`/courses/${courseId}/steps/${step.id}`} className={`oa-step${reasons ? " oa-step-ranked" : ""}`}>
         <span className={`msui-dot ${dot[status]} oa-step-dot`} title={label[status]} aria-hidden />
         <span className="oa-visually-hidden">{label[status]}</span>
         <span className="msui-num oa-muted oa-step-id">{step.id}</span>
-        <span className="oa-step-title">{step.title}</span>
+        <span className="oa-step-title">
+          {step.title}
+          {stressed && (
+            <>
+              <span className="msui-dot msui-butter oa-step-flag" title="Your professor stressed it" aria-hidden />
+              <span className="oa-visually-hidden">Your professor stressed it</span>
+            </>
+          )}
+          {reasons && reasons.length > 0 && <span className="oa-step-why msui-small">{reasons.join(" · ")}</span>}
+        </span>
         <span className="msui-num oa-muted oa-step-min">{step.minutes} min</span>
       </Link>
     </li>
@@ -49,11 +70,15 @@ export function CoursePage({ courseId }: { courseId: string }) {
         </Alert>
       </section>
     );
-  const { course, progress } = data;
+  const { course, progress, marks, nextUp } = data;
   const status = (s: Step): StepStatus => progress[s.id] ?? "todo";
   const done = course.steps.filter((s) => status(s) === "done").length;
   const hours = Math.round(course.steps.reduce((n, s) => n + s.minutes, 0) / 6) / 10;
-  const next = course.steps.filter((s) => status(s) !== "done" && status(s) !== "skipped").slice(0, 3);
+  const byId = new Map(course.steps.map((s) => [s.id, s]));
+  const next = nextUp.slice(0, 5).flatMap((p) => {
+    const s = byId.get(p.stepId);
+    return s ? [{ step: s, reasons: p.reasons }] : [];
+  });
   const modules = [...new Set(course.steps.map((s) => s.module ?? 0))];
   return (
     <section className="oa-page">
@@ -80,9 +105,19 @@ export function CoursePage({ courseId }: { courseId: string }) {
           <h2 id="next-up" className="msui-title3">
             Next up
           </h2>
+          <p className="oa-muted msui-small">
+            Steps you can start now, the ones that matter most first. Nothing is skipped; the whole roadmap is below.
+          </p>
           <ul className="oa-steps">
-            {next.map((s) => (
-              <StepRow key={s.id} step={s} status={status(s)} courseId={course.id} />
+            {next.map(({ step, reasons }) => (
+              <StepRow
+                key={step.id}
+                step={step}
+                status={status(step)}
+                courseId={course.id}
+                stressed={!!marks[step.id]?.stressed}
+                reasons={reasons}
+              />
             ))}
           </ul>
         </section>
@@ -99,7 +134,13 @@ export function CoursePage({ courseId }: { courseId: string }) {
               {course.steps
                 .filter((s) => (s.module ?? 0) === m)
                 .map((s) => (
-                  <StepRow key={s.id} step={s} status={status(s)} courseId={course.id} />
+                  <StepRow
+                    key={s.id}
+                    step={s}
+                    status={status(s)}
+                    courseId={course.id}
+                    stressed={!!marks[s.id]?.stressed}
+                  />
                 ))}
             </ul>
           </div>

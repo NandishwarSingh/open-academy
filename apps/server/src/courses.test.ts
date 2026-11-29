@@ -75,3 +75,29 @@ test("the web app is served, any page falls back to it, and paths can't climb ou
   assert.ok(!(await climb.text()).includes("not for the web"));
   assert.equal((await app.request("/api/nope")).status, 404, "API paths never fall back to the page");
 });
+
+test("marking a step stressed moves it up in Next up, and bad marks are refused", async (t) => {
+  const app = setup(t);
+  const put = (step: string, body: unknown) =>
+    app.request(`/api/courses/fsm-basics/steps/${step}/marks`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  type View = {
+    nextUp: { stepId: string; reasons: string[] }[];
+    marks: Record<string, { stressed: boolean; hint: string | null }>;
+  };
+  const before = (await (await app.request("/api/courses/fsm-basics")).json()) as View;
+  assert.deepEqual(
+    before.nextUp.map((p) => p.stepId),
+    ["s02"],
+  );
+  assert.equal((await put("s02", { stressed: true, hint: "Comes in every CAT" })).status, 200);
+  const after = (await (await app.request("/api/courses/fsm-basics")).json()) as View;
+  assert.deepEqual(after.marks.s02, { stressed: true, hint: "Comes in every CAT", notes: null });
+  assert.equal(after.nextUp[0]?.reasons[0], "Your professor stressed it");
+  assert.equal((await put("s02", { stressed: "yes" })).status, 400);
+  assert.equal((await put("s99", { stressed: true })).status, 404);
+  assert.equal((await put("s02", { hint: null })).status, 200, "a hint can be cleared");
+});

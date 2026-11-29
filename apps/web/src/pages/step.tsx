@@ -1,6 +1,38 @@
 import { Alert, Button, EmptyState, Skeleton } from "hosanna-ui";
-import { type CourseView, useResource } from "../api.ts";
+import { useState } from "react";
+import { api, type CourseView, type StepMarks, useResource } from "../api.ts";
 import { Link } from "../router.tsx";
+
+/** "My professor stressed this": a step mark that moves it up in Next up. */
+function StressedToggle({ courseId, stepId, initial }: { courseId: string; stepId: string; initial: boolean }) {
+  const [on, setOn] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    setBusy(true);
+    try {
+      const m = await api<StepMarks>(`/api/courses/${courseId}/steps/${stepId}/marks`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stressed: !on }),
+      });
+      setOn(m.stressed);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-pressed={on}
+      loading={busy}
+      onClick={flip}
+      startIcon={<span className={`msui-dot ${on ? "msui-butter" : "oa-dot-off"}`} aria-hidden />}
+    >
+      {on ? "Your professor stressed this" : "Mark as stressed by my professor"}
+    </Button>
+  );
+}
 
 export function StepPage({ courseId, stepId }: { courseId: string; stepId: string }) {
   const { data, error, loading, reload } = useResource<CourseView>(`/api/courses/${courseId}`);
@@ -42,6 +74,9 @@ export function StepPage({ courseId, stepId }: { courseId: string; stepId: strin
         </p>
         <h1 className="msui-title2">{step.title}</h1>
         <p className="oa-outcome">{step.outcome}</p>
+        <div>
+          <StressedToggle courseId={course.id} stepId={step.id} initial={!!data.marks[step.id]?.stressed} />
+        </div>
       </header>
 
       <EmptyState size="sm" title="No video picked yet" description="Videos are picked once the roadmap is approved." />

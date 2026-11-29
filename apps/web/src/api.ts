@@ -16,6 +16,7 @@ export interface Step {
   outcome: string;
   module?: number;
   minutes: number;
+  difficulty?: number;
   prereqs: string[];
   syllabusTopics: string[];
   sources: string[];
@@ -33,10 +34,19 @@ export interface Course {
 }
 
 export type StepStatus = "todo" | "doing" | "done" | "skipped";
+export interface StepMarks {
+  stressed: boolean;
+  hint: string | null;
+  notes: string | null;
+}
+
 export interface CourseView {
   course: Course;
   version: number;
   progress: Record<string, StepStatus>;
+  marks: Record<string, StepMarks>;
+  /** Steps I can start now, highest priority first, with the reasons. */
+  nextUp: { stepId: string; score: number; reasons: string[] }[];
 }
 
 export class ApiError extends Error {

@@ -7,6 +7,7 @@ export * from "./intake/syllabus.ts";
 export * from "./intake/topics.ts";
 export * from "./jobs/course-build.ts";
 export * from "./jobs.ts";
+export * from "./priority.ts";
 export * from "./usage.ts";
 export * from "./video/segment-index.ts";
 export * from "./video/transcripts.ts";

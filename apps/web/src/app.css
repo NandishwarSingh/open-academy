@@ -189,6 +189,23 @@ h3 {
 
 .oa-step-title {
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--msui-space-2);
+}
+
+.oa-step-flag {
+  flex-shrink: 0;
+}
+
+.oa-step-why {
+  flex-basis: 100%;
+  color: var(--msui-text-2);
+}
+
+.oa-dot-off {
+  --mark: var(--msui-edge);
 }
 
 .oa-module {

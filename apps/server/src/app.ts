@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Logger } from "@open-academy/config";
-import type { JobEvent, JobRunner } from "@open-academy/engine";
+import { type JobEvent, type JobRunner, rankNext } from "@open-academy/engine";
 import { CourseId } from "@open-academy/schema";
 import type { CourseStore } from "@open-academy/store";
 import { Hono } from "hono";
@@ -145,10 +145,75 @@ export function createApp(deps: AppDeps) {
     );
   });
 
+  const marksOf = (
+    courseId: string,
+  ): Record<string, { stressed: boolean; hint: string | null; notes: string | null }> => {
+    if (!deps.db) return {};
+    const rows = deps.db
+      .prepare("SELECT step_id, stressed, hint, notes FROM step_marks WHERE course_id = ?")
+      .all(courseId) as {
+      step_id: string;
+      stressed: number;
+      hint: string | null;
+      notes: string | null;
+    }[];
+    return Object.fromEntries(
+      rows.map((r) => [r.step_id, { stressed: r.stressed === 1, hint: r.hint, notes: r.notes }]),
+    );
+  };
+
   app.get("/api/courses/:id", (c) => {
     const id = c.req.param("id");
     if (!CourseId.safeParse(id).success || !deps.store?.exists(id)) return c.json({ error: "no such course" }, 404);
-    return c.json({ course: deps.store.read(id), version: deps.store.head(id), progress: progressOf(id) });
+    const course = deps.store.read(id);
+    const progress = progressOf(id);
+    const marks = marksOf(id);
+    return c.json({
+      course,
+      version: deps.store.head(id),
+      progress,
+      marks,
+      nextUp: rankNext(course.steps, progress, marks),
+    });
+  });
+
+  // My own marks on a step: my professor stressed it, their hint, my notes. Only the fields sent change.
+  app.put("/api/courses/:id/steps/:step/marks", async (c) => {
+    const id = c.req.param("id");
+    const stepId = c.req.param("step");
+    if (!deps.db || !CourseId.safeParse(id).success || !deps.store?.exists(id))
+      return c.json({ error: "no such course" }, 404);
+    if (!deps.store.read(id).steps.some((s) => s.id === stepId)) return c.json({ error: "no such step" }, 404);
+    const body = (await c.req.json().catch(() => null)) as {
+      stressed?: unknown;
+      hint?: unknown;
+      notes?: unknown;
+    } | null;
+    if (!body || typeof body !== "object") return c.json({ error: "send JSON" }, 400);
+    const bad =
+      (body.stressed !== undefined && typeof body.stressed !== "boolean") ||
+      (body.hint !== undefined && body.hint !== null && (typeof body.hint !== "string" || body.hint.length > 4000)) ||
+      (body.notes !== undefined &&
+        body.notes !== null &&
+        (typeof body.notes !== "string" || body.notes.length > 20000));
+    if (bad) return c.json({ error: "stressed is true or false; hint and notes are text" }, 400);
+    const now = new Date().toISOString();
+    deps.db
+      .prepare("INSERT INTO step_marks (course_id, step_id, updated_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+      .run(id, stepId, now);
+    if (body.stressed !== undefined)
+      deps.db
+        .prepare("UPDATE step_marks SET stressed = ?, updated_at = ? WHERE course_id = ? AND step_id = ?")
+        .run(body.stressed ? 1 : 0, now, id, stepId);
+    if (body.hint !== undefined)
+      deps.db
+        .prepare("UPDATE step_marks SET hint = ?, updated_at = ? WHERE course_id = ? AND step_id = ?")
+        .run((body.hint as string | null) || null, now, id, stepId);
+    if (body.notes !== undefined)
+      deps.db
+        .prepare("UPDATE step_marks SET notes = ?, updated_at = ? WHERE course_id = ? AND step_id = ?")
+        .run((body.notes as string | null) || null, now, id, stepId);
+    return c.json(marksOf(id)[stepId]);
   });
 
   app.get("/api/jobs/:id", (c) => {
